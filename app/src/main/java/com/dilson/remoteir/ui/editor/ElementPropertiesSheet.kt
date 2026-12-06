@@ -43,6 +43,7 @@ import com.dilson.remoteir.core.ir.NecCode
 import com.dilson.remoteir.domain.model.ButtonShape
 import com.dilson.remoteir.domain.model.ButtonStyle
 import com.dilson.remoteir.domain.model.ContentMode
+import com.dilson.remoteir.domain.model.CommandSpec
 import com.dilson.remoteir.domain.model.IrProtocol
 import com.dilson.remoteir.domain.model.RemoteCell
 import com.dilson.remoteir.domain.model.RemoteElement
@@ -53,9 +54,9 @@ import com.dilson.remoteir.ui.theme.toComposeColor
 
 private enum class PropTab(val label: String) {
     GENERAL("General"),
+    IR("Código IR"),
     APPEARANCE("Apariencia"),
-    DIMENSIONS("Medidas"),
-    BEHAVIOR("Comportamiento")
+    ADVANCED("Avanzado")
 }
 
 /** Editor de propiedades de un elemento con vista previa en tiempo real. */
@@ -63,16 +64,27 @@ private enum class PropTab(val label: String) {
 fun ElementPropertiesSheet(
     element: RemoteElement,
     cellIndex: Int,
+    initialTab: String? = null,
     onCellIndexChange: (Int) -> Unit,
     onChange: (RemoteElement) -> Unit,
     onPickIcon: (String) -> Unit,
+    onTestSignal: (com.dilson.remoteir.domain.model.CommandSpec) -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit
 ) {
     val colors = LocalDilColors.current
-    var tab by remember { mutableStateOf(PropTab.GENERAL) }
+    var tab by remember(initialTab) {
+        mutableStateOf(
+            when (initialTab) {
+                "ir" -> PropTab.IR
+                "apariencia" -> PropTab.APPEARANCE
+                "avanzado" -> PropTab.ADVANCED
+                else -> PropTab.GENERAL
+            }
+        )
+    }
     val cell = element.cells.getOrNull(cellIndex)
 
     Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).padding(horizontal = 14.dp)) {
@@ -164,11 +176,30 @@ fun ElementPropertiesSheet(
         ) {
             when (tab) {
                 PropTab.GENERAL -> GeneralTab(element, cell, onChange, onPickIcon)
+                PropTab.IR -> IrCodeEditor(
+                    command = cell?.command ?: CommandSpec(),
+                    defaultHeader = NecCode.DEFAULT_HEADER,
+                    onCommandChange = { updated ->
+                        if (cell != null) {
+                            onChange(
+                                element.copy(
+                                    cells = element.cells.map {
+                                        if (it.id == cell.id) it.copy(command = updated) else it
+                                    }
+                                )
+                            )
+                        }
+                    },
+                    onTestSignal = onTestSignal
+                )
                 PropTab.APPEARANCE -> AppearanceTab(element.style) { style ->
                     onChange(element.copy(style = style))
                 }
-                PropTab.DIMENSIONS -> DimensionsTab(element, onChange)
-                PropTab.BEHAVIOR -> BehaviorTab(element, cell, onChange)
+                PropTab.ADVANCED -> Column {
+                    DimensionsTab(element, onChange)
+                    Spacer(Modifier.height(8.dp))
+                    BehaviorTab(element, cell, onChange)
+                }
             }
             Spacer(Modifier.height(24.dp))
         }

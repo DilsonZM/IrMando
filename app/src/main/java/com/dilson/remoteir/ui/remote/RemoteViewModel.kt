@@ -2,10 +2,12 @@ package com.dilson.remoteir.ui.remote
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,6 +33,7 @@ import com.dilson.remoteir.domain.model.RemoteElement
 import com.dilson.remoteir.domain.model.RemoteProfile
 import com.dilson.remoteir.domain.model.VerificationState
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -58,6 +61,10 @@ class RemoteViewModel(private val container: AppContainer) : ViewModel() {
     private val feedbackCounter = MutableStateFlow(0)
     private val irState = MutableStateFlow(container.irManager.availability())
     private val requestedPage = MutableStateFlow<Int?>(null)
+
+    /** Elemento y celda sobre los que se abrió el menú contextual. */
+    private val _contextTarget = MutableStateFlow<Pair<String, String>?>(null)
+    val contextTarget: StateFlow<Pair<String, String>?> = _contextTarget.asStateFlow()
 
     val state: StateFlow<RemoteUiState> = combine(
         container.remoteRepository.observeProfiles(),
@@ -125,6 +132,20 @@ class RemoteViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /**
+     * Pulsación prolongada: abre el menú contextual.
+     * Nunca transmite infrarrojos y detiene cualquier repetición en curso.
+     */
+    fun onLongPress(element: RemoteElement, cell: RemoteCell) {
+        container.irManager.stopRepeating()
+        haptics.tick((state.value.settings.hapticStrength + 15).coerceAtMost(120))
+        _contextTarget.value = element.id to cell.id
+    }
+
+    fun dismissContextMenu() {
+        _contextTarget.value = null
+    }
+
     fun onRelease(element: RemoteElement, cell: RemoteCell) {
         if (element.repeatOnHold) {
             container.irManager.stopRepeating()
@@ -133,6 +154,43 @@ class RemoteViewModel(private val container: AppContainer) : ViewModel() {
 
     fun stopTransmission() {
         container.irManager.stopRepeating()
+    }
+
+    /** Prueba el comando de una celda sin modificar el perfil. */
+    fun testCell(cell: RemoteCell) {
+        val signal = cell.command.toSignal() ?: return
+        viewModelScope.launch { container.irManager.transmit(signal) }
+    }
+
+    /** Duplica un elemento dentro de su misma página. */
+    fun duplicateElement(profile: RemoteProfile, elementId: String) {
+        val updated = profile.copy(
+            pages = profile.pages.map { page ->
+                val target = page.elements.firstOrNull { it.id == elementId }
+                if (target == null) page
+                else page.copy(
+                    elements = page.elements + target.copy(
+                        id = java.util.UUID.randomUUID().toString(),
+                        x = (target.x + 0.02f).coerceAtMost(1f - target.width),
+                        y = (target.y + 0.02f).coerceAtMost(1f - target.height),
+                        cells = target.cells.map { it.copy(id = java.util.UUID.randomUUID().toString()) }
+                    )
+                )
+            },
+            updatedAt = System.currentTimeMillis()
+        )
+        viewModelScope.launch { container.remoteRepository.saveProfile(updated) }
+    }
+
+    /** Elimina un elemento del perfil. */
+    fun deleteElement(profile: RemoteProfile, elementId: String) {
+        val updated = profile.copy(
+            pages = profile.pages.map { page ->
+                page.copy(elements = page.elements.filterNot { it.id == elementId })
+            },
+            updatedAt = System.currentTimeMillis()
+        )
+        viewModelScope.launch { container.remoteRepository.saveProfile(updated) }
     }
 
     fun clearFeedback() {
@@ -183,21 +241,32 @@ fun RemoteCanvas(
     BoxWithConstraints(modifier.clipToBounds()) {
         val width = maxWidth
         val height = maxHeight
-        elements.sortedBy { it.zIndex }.forEach { element ->
+
+        // Orden estable calculado una sola vez por lista de elementos.
+        val ordered = remember(elements) { elements.sortedBy { it.zIndex } }
+
+        ordered.forEach { element ->
             if (element.hidden) return@forEach
-            Box(
-                modifier = Modifier
-                    .offset(x = width * element.x, y = height * element.y)
-                    .size(width = width * element.width, height = height * element.height)
-                    .rotate(element.rotation)
-            ) {
-                ElementView(
-                    element = element,
-                    actions = actions,
-                    modifier = Modifier.fillMaxSize(),
-                    interactive = interactive
-                )
+            key(element.id) {
+                Box(
+                    Modifier
+                        .offset(x = width * element.x, y = height * element.y)
+                        .size(width = width * element.width, height = height * element.height)
+                        .rotate(element.rotation)
+                ) {
+                    ElementView(
+                        element = element,
+                        actions = actions,
+                        modifier = Modifier.fillMaxSize(),
+                        interactive = interactive,
+                        elementSize = DpSize(
+                            width = width * element.width,
+                            height = height * element.height
+                        )
+                    )
+                }
             }
         }
     }
 }
+

@@ -1,11 +1,17 @@
 package com.dilson.remoteir.ui
 
 import android.app.Activity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -18,6 +24,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.dilson.remoteir.AppContainer
+import com.dilson.remoteir.ui.components.PerformanceHud
 import com.dilson.remoteir.ui.editor.EditorScreen
 import com.dilson.remoteir.ui.laboratory.LaboratoryScreen
 import com.dilson.remoteir.ui.remote.RemoteScreen
@@ -73,6 +80,7 @@ fun DilApp(container: AppContainer, appViewModel: AppViewModel) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    Box(Modifier.fillMaxSize()) {
     NavHost(navController = navController, startDestination = "remote") {
         composable("remote") {
             val remoteViewModel: RemoteViewModel = viewModel(
@@ -80,16 +88,40 @@ fun DilApp(container: AppContainer, appViewModel: AppViewModel) {
             )
             RemoteScreen(
                 viewModel = remoteViewModel,
-                onOpenEditor = { navController.navigate("editor") },
+                onOpenEditor = { elementId, tab ->
+                    val suffix = buildString {
+                        if (elementId != null) append("?element=").append(elementId)
+                        if (tab != null) {
+                            append(if (elementId != null) "&" else "?").append("tab=").append(tab)
+                        }
+                    }
+                    navController.navigate("editor$suffix")
+                },
                 onOpenLaboratory = { navController.navigate("laboratory") },
                 onOpenSettings = { navController.navigate("settings") },
                 onOpenTransfer = { navController.navigate("transfer") }
             )
         }
-        composable("editor") {
+        composable(
+            route = "editor?element={element}&tab={tab}",
+            arguments = listOf(
+                androidx.navigation.navArgument("element") {
+                    type = androidx.navigation.NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                androidx.navigation.navArgument("tab") {
+                    type = androidx.navigation.NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
+        ) { entry ->
             EditorScreen(
                 container = container,
                 appSettings = settings,
+                focusElementId = entry.arguments?.getString("element"),
+                focusTab = entry.arguments?.getString("tab"),
                 onClose = { navController.popBackStack() }
             )
         }
@@ -112,5 +144,14 @@ fun DilApp(container: AppContainer, appViewModel: AppViewModel) {
                 onClose = { navController.popBackStack() }
             )
         }
+    }
+
+    PerformanceHud(
+        monitor = container.frameMonitor,
+        enabled = settings.performanceMonitor,
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(top = 84.dp, end = 8.dp)
+    )
     }
 }

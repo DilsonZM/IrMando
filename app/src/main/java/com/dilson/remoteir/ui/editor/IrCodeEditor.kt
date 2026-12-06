@@ -1,0 +1,371 @@
+package com.dilson.remoteir.ui.editor
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.dilson.remoteir.core.ir.IrSignal
+import com.dilson.remoteir.core.ir.NecBitOrder
+import com.dilson.remoteir.core.ir.NecCode
+import com.dilson.remoteir.core.ir.RawEncoder
+import com.dilson.remoteir.domain.model.CommandSpec
+import com.dilson.remoteir.domain.model.IrProtocol
+import com.dilson.remoteir.domain.model.VerificationState
+import com.dilson.remoteir.ui.theme.LocalDilColors
+
+/**
+ * Editor del código infrarrojo de un botón.
+ *
+ * Todos los campos compatibles se mantienen sincronizados: escribir el byte de
+ * comando recalcula complemento y trama completa con la cabecera del perfil;
+ * pegar una trama completa actualiza cabecera, comando y complemento.
+ *
+ * La única transmisión permitida desde el editor es la acción explícita
+ * "Probar señal".
+ */
+@Composable
+fun IrCodeEditor(
+    command: CommandSpec,
+    defaultHeader: Int,
+    onCommandChange: (CommandSpec) -> Unit,
+    onTestSignal: (CommandSpec) -> Unit
+) {
+    val colors = LocalDilColors.current
+    val clipboard = LocalClipboardManager.current
+
+    val parsedFrame = remember(command.hex) {
+        NecCode.parseFrame(command.hex).getOrNull()
+    }
+    var headerText by remember(command.hex) {
+        mutableStateOf(
+            if (parsedFrame != null) NecCode.toHex(NecCode.headerOf(parsedFrame).toLong())
+                .takeLast(4)
+            else NecCode.byteToHex((defaultHeader ushr 8) and 0xFF) +
+                NecCode.byteToHex(defaultHeader and 0xFF)
+        )
+    }
+    var frequencyText by remember(command.frequency) {
+        mutableStateOf(command.frequency.toString())
+    }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    val header = headerText.toIntOrNull(16) ?: defaultHeader
+    val commandByte = parsedFrame?.let { NecCode.commandOf(it) }
+    val complement = commandByte?.let { NecCode.complementByte(it) }
+    val decimal = parsedFrame?.let { NecCode.toUnsignedDecimal(it) }
+
+    fun commit(value: Long, frequency: Int = frequencyText.toIntOrNull() ?: command.frequency) {
+        onCommandChange(
+            command.copy(
+                protocol = IrProtocol.NEC,
+                hex = NecCode.toHex(value),
+                frequency = frequency.coerceIn(30_000, 60_000),
+                state = command.state
+            )
+        )
+    }
+
+    fun applyFullHex(text: String) {
+        val parsed = NecCode.parseFrame(text, header).getOrNull()
+        if (parsed == null) {
+            message = "Código no válido"
+            return
+        }
+        headerText = NecCode.toHex(NecCode.headerOf(parsed).toLong()).takeLast(4)
+        message = null
+        commit(parsed)
+    }
+
+    fun applyCommandByte(text: String) {
+        val cleaned = text.filter { it.isLetterOrDigit() }.take(3)
+        val byte = NecCode.parseCommandByte(cleaned).getOrNull() ?: return
+        message = null
+        commit(NecCode.buildFrame(header, byte))
+    }
+
+    Column(Modifier.fillMaxWidth()) {
+
+        // ---------- Trama principal ----------
+        Text(
+            "Código infrarrojo",
+            color = colors.textPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(6.dp))
+
+        OutlinedTextField(
+            value = command.hex,
+            onValueChange = { applyFullHex(it) },
+            singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 2.sp
+            ),
+            label = { Text("Hexadecimal (32 bits)", fontSize = 10.sp) },
+            placeholder = { Text("807F12ED", fontSize = 16.sp) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MiniAction("Copiar") {
+                clipboard.setText(AnnotatedString(command.hex))
+                message = "Código copiado"
+            }
+            MiniAction("Pegar") {
+                val text = clipboard.getText()?.text
+                if (text.isNullOrBlank()) {
+                    message = "Portapapeles vacío"
+                } else {
+                    applyFullHex(text)
+                }
+            }
+            MiniAction("Probar señal", accent = true) {
+                val spec = command.copy(
+                    protocol = IrProtocol.NEC,
+                    hex = command.hex,
+                    frequency = frequencyText.toIntOrNull() ?: command.frequency
+                )
+                if (spec.toSignal() == null) {
+                    message = "El código no es válido"
+                } else {
+                    onTestSignal(spec)
+                    message = "Señal enviada"
+                }
+            }
+        }
+
+        message?.let {
+            Spacer(Modifier.height(4.dp))
+            Text(it, color = colors.accent, fontSize = 10.sp)
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Acepta 807F12ED · 0x807F12ED · 80 7F 12 ED · 12",
+            color = colors.textSecondary,
+            fontSize = 9.sp
+        )
+
+        // ---------- Campos sincronizados ----------
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SmallField("Cabecera", headerText, Modifier.weight(1f)) { text ->
+                headerText = text.filter { it.isLetterOrDigit() }.uppercase().take(4)
+                val newHeader = headerText.toIntOrNull(16)
+                if (newHeader != null && commandByte != null) {
+                    commit(NecCode.buildFrame(newHeader, commandByte))
+                }
+            }
+            SmallField("Comando", commandByte?.let(NecCode::byteToHex) ?: "", Modifier.weight(1f)) {
+                applyCommandByte(it)
+            }
+            SmallField("Complemento", complement?.let(NecCode::byteToHex) ?: "", Modifier.weight(1f)) {}
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SmallField("Frecuencia (Hz)", frequencyText, Modifier.weight(1f), KeyboardType.Number) { text ->
+                frequencyText = text.filter { it.isDigit() }.take(5)
+                val parsed = frequencyText.toIntOrNull()
+                if (parsed != null && parsed in 30_000..60_000 && parsedFrame != null) {
+                    commit(parsedFrame, parsed)
+                }
+            }
+            SmallField("Decimal", decimal?.toString() ?: "", Modifier.weight(1.4f)) {}
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Text("Orden de bits", color = colors.textSecondary, fontSize = 10.sp)
+        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ToggleChip(
+                "MSB-first",
+                command.bitOrder == NecBitOrder.MSB_FIRST,
+                Modifier.weight(1f)
+            ) { onCommandChange(command.copy(bitOrder = NecBitOrder.MSB_FIRST)) }
+            ToggleChip(
+                "LSB-first",
+                command.bitOrder == NecBitOrder.LSB_FIRST,
+                Modifier.weight(1f)
+            ) { onCommandChange(command.copy(bitOrder = NecBitOrder.LSB_FIRST)) }
+        }
+        Text(
+            "El perfil Soundstream usa MSB-first: es el orden que ya funciona en el radio.",
+            color = colors.textSecondary,
+            fontSize = 9.sp,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+
+        // ---------- Repeticiones ----------
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Repeticiones por pulsación", color = colors.textSecondary, fontSize = 10.sp)
+            Text("${command.repeats}", color = colors.textPrimary, fontSize = 10.sp)
+        }
+        Slider(
+            value = command.repeats.toFloat().coerceIn(1f, 10f),
+            onValueChange = { onCommandChange(command.copy(repeats = it.toInt())) },
+            valueRange = 1f..10f,
+            steps = 8
+        )
+
+        // ---------- RAW ----------
+        Spacer(Modifier.height(6.dp))
+        ToggleChip(
+            if (command.protocol == IrProtocol.RAW) "Usando datos RAW" else "Usar datos RAW",
+            command.protocol == IrProtocol.RAW,
+            Modifier.fillMaxWidth()
+        ) {
+            onCommandChange(
+                if (command.protocol == IrProtocol.RAW) {
+                    command.copy(protocol = IrProtocol.NEC)
+                } else {
+                    command.copy(protocol = IrProtocol.RAW)
+                }
+            )
+        }
+        if (command.protocol == IrProtocol.RAW) {
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = command.rawPattern,
+                onValueChange = { onCommandChange(command.copy(rawPattern = it)) },
+                label = { Text("Patrón RAW (microsegundos)", fontSize = 10.sp) },
+                maxLines = 4,
+                modifier = Modifier.fillMaxWidth()
+            )
+            val rawValid = RawEncoder.parse(command.rawPattern).isSuccess
+            Text(
+                if (rawValid) "Patrón válido" else "Patrón no válido",
+                color = if (rawValid) colors.accent else colors.power,
+                fontSize = 9.sp,
+                modifier = Modifier.padding(top = 3.dp)
+            )
+        }
+
+        // ---------- Estado ----------
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            VerificationState.entries.forEach { state ->
+                ToggleChip(
+                    state.label,
+                    command.state == state,
+                    Modifier.weight(1f)
+                ) { onCommandChange(command.copy(state = state)) }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Solo marca «Confirmado» cuando el radio haya reaccionado físicamente.",
+            color = colors.textSecondary,
+            fontSize = 9.sp
+        )
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun SmallField(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    keyboardType: KeyboardType = KeyboardType.Ascii,
+    onChange: (String) -> Unit
+) {
+    val colors = LocalDilColors.current
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label, fontSize = 9.sp) },
+        singleLine = true,
+        textStyle = androidx.compose.ui.text.TextStyle(
+            fontSize = 13.sp,
+            color = colors.textPrimary,
+            fontFamily = FontFamily.Monospace
+        ),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun MiniAction(text: String, accent: Boolean = false, onClick: () -> Unit) {
+    val colors = LocalDilColors.current
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (accent) colors.accent else colors.button)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text,
+            color = if (accent) Color(0xFF00201D) else colors.textPrimary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
+internal fun ToggleChip(
+    text: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val colors = LocalDilColors.current
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (selected) colors.accent.copy(alpha = 0.18f) else colors.button)
+            .border(1.dp, if (selected) colors.accent else colors.border, RoundedCornerShape(9.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text,
+            color = if (selected) colors.accent else colors.textSecondary,
+            fontSize = 10.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1
+        )
+    }
+}
+
+/** Convierte el comando a señal, respetando el protocolo elegido. */
+internal fun CommandSpec.previewSignal(): IrSignal? = toSignal()

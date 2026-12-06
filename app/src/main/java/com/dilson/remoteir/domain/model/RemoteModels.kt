@@ -85,6 +85,15 @@ data class RemoteElement(
     val soundEnabled: Boolean = false,
     val cells: List<RemoteCell> = emptyList()
 ) {
+    /**
+     * Indica si el elemento debe repetir mientras se mantiene pulsado.
+     * Los balancines de volumen y pista repiten por naturaleza; el resto solo
+     * si el usuario lo activa explícitamente.
+     */
+    fun supportsRepeat(): Boolean = repeatOnHold ||
+        type == ElementType.ROCKER_V ||
+        type == ElementType.ROCKER_H
+
     val primaryCell: RemoteCell? get() = cells.firstOrNull()
 
     fun cellByRole(role: String): RemoteCell? = cells.firstOrNull { it.role == role }

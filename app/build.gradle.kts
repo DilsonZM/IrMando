@@ -24,8 +24,13 @@ android {
 
     buildTypes {
         release {
+            // Compilación de rendimiento real: sin minificación agresiva (evita
+            // romper Room/serialización) pero sin hooks de depuración.
             isMinifyEnabled = false
+            isDebuggable = false
+            // Perfilable para gfxinfo/Perfetto sin depender de la firma de debug.
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("debug")
         }
         debug {
             applicationIdSuffix = ""

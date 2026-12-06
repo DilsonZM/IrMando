@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.dilson.remoteir.core.display.RefreshRateMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -36,7 +37,9 @@ data class AppSettings(
     val buttonColor: Long = 0xFF282D35,
     val borderColor: Long = 0xFF383E48,
     val favoriteIcons: Set<String> = emptySet(),
-    val recentIcons: List<String> = emptyList()
+    val recentIcons: List<String> = emptyList(),
+    val refreshRateMode: RefreshRateMode = RefreshRateMode.AUTO,
+    val performanceMonitor: Boolean = false
 )
 
 class SettingsRepository(private val context: Context) {
@@ -59,6 +62,8 @@ class SettingsRepository(private val context: Context) {
         val BORDER = longPreferencesKey("border_color")
         val FAVORITE_ICONS = stringSetPreferencesKey("favorite_icons")
         val RECENT_ICONS = stringPreferencesKey("recent_icons")
+        val REFRESH_MODE = stringPreferencesKey("refresh_rate_mode")
+        val PERF_MONITOR = booleanPreferencesKey("performance_monitor")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -84,7 +89,9 @@ class SettingsRepository(private val context: Context) {
             recentIcons = prefs[Keys.RECENT_ICONS]
                 ?.split('|')
                 ?.filter { it.isNotBlank() }
-                .orEmpty()
+                .orEmpty(),
+            refreshRateMode = RefreshRateMode.fromId(prefs[Keys.REFRESH_MODE]),
+            performanceMonitor = prefs[Keys.PERF_MONITOR] ?: false
         )
     }
 
@@ -98,6 +105,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setFullscreen(enabled: Boolean) = edit { it[Keys.FULLSCREEN] = enabled }
     suspend fun setActiveProfile(id: String) = edit { it[Keys.ACTIVE_PROFILE] = id }
     suspend fun setLastPage(index: Int) = edit { it[Keys.LAST_PAGE] = index }
+
+    suspend fun setRefreshRateMode(mode: RefreshRateMode) = edit { it[Keys.REFRESH_MODE] = mode.id }
+
+    suspend fun setPerformanceMonitor(enabled: Boolean) = edit { it[Keys.PERF_MONITOR] = enabled }
 
     suspend fun setThemeColors(
         accent: Long,

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -53,21 +54,24 @@ import kotlinx.coroutines.delay
  * Pantalla principal del control remoto.
  */
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 fun RemoteScreen(
     viewModel: RemoteViewModel,
-    onOpenEditor: () -> Unit,
+    onOpenEditor: (elementId: String?, tab: String?) -> Unit,
     onOpenLaboratory: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenTransfer: () -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val contextTarget by viewModel.contextTarget.collectAsStateWithLifecycle()
     val colors = LocalDilColors.current
     val profile = state.activeProfile
 
     val actions = remember(viewModel) {
         ElementActions(
             onPress = viewModel::onPress,
-            onRelease = viewModel::onRelease
+            onRelease = viewModel::onRelease,
+            onLongPress = viewModel::onLongPress
         )
     }
 
@@ -84,7 +88,7 @@ fun RemoteScreen(
             activeId = profile?.id,
             irUsable = state.ir.isUsable,
             onSelectProfile = viewModel::selectProfile,
-            onEdit = onOpenEditor,
+            onEdit = { onOpenEditor(null, null) },
             onLaboratory = onOpenLaboratory,
             onSettings = onOpenSettings,
             onTransfer = onOpenTransfer
@@ -118,7 +122,10 @@ fun RemoteScreen(
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.weight(1f),
-                pageSpacing = 12.dp
+                pageSpacing = 12.dp,
+                // Precomponer la página vecina evita que el cambio de página
+                // tenga que componer 25+ botones dentro del propio gesto.
+                beyondViewportPageCount = 1
             ) { pageIndex ->
                 val page = pages.getOrNull(pageIndex) ?: return@HorizontalPager
                 Column(
@@ -155,6 +162,114 @@ fun RemoteScreen(
         errorMessage = state.feedback?.message,
         trigger = state.feedbackCounter
     )
+
+    // ---------- Menú contextual (pulsación prolongada) ----------
+    val target = contextTarget
+    if (target != null && profile != null) {
+        val element = profile.pages.flatMap { it.elements }
+            .firstOrNull { it.id == target.first }
+        val cell = element?.cells?.firstOrNull { it.id == target.second }
+            ?: element?.primaryCell
+        if (element != null && cell != null) {
+            androidx.compose.material3.ModalBottomSheet(
+                onDismissRequest = viewModel::dismissContextMenu,
+                containerColor = colors.surface
+            ) {
+                QuickActionSheet(
+                    title = cell.label.ifBlank { element.label }.ifBlank { "Botón" },
+                    code = cell.command.displayCode,
+                    onEdit = {
+                        viewModel.dismissContextMenu()
+                        onOpenEditor(element.id, "general")
+                    },
+                    onEditCode = {
+                        viewModel.dismissContextMenu()
+                        onOpenEditor(element.id, "ir")
+                    },
+                    onIcon = {
+                        viewModel.dismissContextMenu()
+                        onOpenEditor(element.id, "general")
+                    },
+                    onTest = { viewModel.testCell(cell) },
+                    onDuplicate = {
+                        viewModel.duplicateElement(profile, element.id)
+                        viewModel.dismissContextMenu()
+                    },
+                    onDelete = {
+                        viewModel.deleteElement(profile, element.id)
+                        viewModel.dismissContextMenu()
+                    },
+                    onDismiss = viewModel::dismissContextMenu
+                )
+            }
+        }
+    }
+}
+
+/** Acciones rápidas de un botón. No transmite nada salvo "Probar señal". */
+@Composable
+private fun QuickActionSheet(
+    title: String,
+    code: String,
+    onEdit: () -> Unit,
+    onEditCode: () -> Unit,
+    onIcon: () -> Unit,
+    onTest: () -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalDilColors.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+        Text(title, color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            code.ifBlank { "Sin código asignado" },
+            color = colors.textSecondary,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
+        )
+        QuickRow("Editar botón", "edit", onEdit)
+        QuickRow("Editar código IR", "code", onEditCode, accent = true)
+        QuickRow("Cambiar icono", "category", onIcon)
+        QuickRow("Probar señal IR", "sensors", onTest)
+        QuickRow("Duplicar", "content_copy", onDuplicate)
+        QuickRow("Eliminar", "delete", onDelete, danger = true)
+        Text(
+            "Pulsación corta ejecuta el botón. Mantén pulsado para este menú.",
+            color = colors.textSecondary,
+            fontSize = 9.sp,
+            modifier = Modifier.padding(vertical = 10.dp)
+        )
+        androidx.compose.foundation.layout.Spacer(Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun QuickRow(
+    label: String,
+    icon: String,
+    onClick: () -> Unit,
+    accent: Boolean = false,
+    danger: Boolean = false
+) {
+    val colors = LocalDilColors.current
+    val tint = when {
+        danger -> colors.power
+        accent -> colors.accent
+        else -> colors.textPrimary
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SymbolIcon(icon, color = tint, size = 19.sp)
+        Spacer(Modifier.width(14.dp))
+        Text(label, color = tint, fontSize = 13.sp)
+    }
 }
 
 @Composable
@@ -189,19 +304,6 @@ private fun RemoteHeader(
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1
                 )
-                if (!irUsable) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "SIN IR",
-                        color = Color(0xFFFFC107),
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0x33FFC107))
-                            .padding(horizontal = 5.dp, vertical = 2.dp)
-                    )
-                }
             }
             Text(
                 text = model,
@@ -343,9 +445,7 @@ private fun TransmissionFeedback(
                     size = 15.sp
                 )
                 Text(
-                    text = errorMessage
-                        ?: message?.let { "IR $it enviado" }
-                        ?: "Señal enviada",
+                    text = errorMessage ?: "Señal enviada",
                     color = colors.textSecondary,
                     fontSize = 11.sp
                 )

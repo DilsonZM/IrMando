@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -35,14 +36,22 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -52,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -79,6 +89,8 @@ import kotlinx.coroutines.delay
 fun EditorScreen(
     container: AppContainer,
     appSettings: AppSettings,
+    focusElementId: String? = null,
+    focusTab: String? = null,
     onClose: () -> Unit
 ) {
     val viewModel: EditorViewModel = viewModel(factory = EditorViewModel.factory(container))
@@ -94,11 +106,21 @@ fun EditorScreen(
     var pageNameDialog by remember { mutableStateOf<Int?>(null) }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
 
     BackHandler {
         if (state.dirty) confirmExit = true else onClose()
     }
     LaunchedEffect(state.sheetElementId) { cellIndex = 0 }
+
+    // Abrir directamente el elemento indicado desde el menú contextual.
+    LaunchedEffect(focusElementId, state.loading) {
+        if (!state.loading && focusElementId != null) {
+            val exists = state.profile?.pages
+                ?.any { page -> page.elements.any { it.id == focusElementId } } == true
+            if (exists) viewModel.openSheet(focusElementId)
+        }
+    }
 
     Column(
         Modifier
@@ -194,14 +216,43 @@ fun EditorScreen(
                     gridDp = appSettings.gridSizeDp,
                     snap = appSettings.snapToGrid,
                     onSelect = viewModel::select,
-                    onMove = viewModel::moveBy,
-                    onResize = viewModel::resizeBy,
+                    onMove = { id, dx, dy -> },
+                    onResize = { id, dw, dh, keep -> },
+                    onPersistMove = viewModel::moveBy,
+                    onPersistResize = { id, dw, dh -> viewModel.resizeBy(id, dw, dh) },
                     onOpenProperties = { viewModel.openSheet(it) }
                 )
             }
             if (state.loading) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("Cargando…", color = colors.textSecondary, fontSize = 12.sp)
+                }
+            }
+
+            // Botón flotante para crear elementos sin salir del control.
+            Row(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(colors.accent)
+                        .clickable { viewModel.addButton() }
+                        .padding(horizontal = 16.dp, vertical = 11.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SymbolIcon("add", color = Color(0xFF00201D), size = 16.sp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "Añadir botón",
+                            color = Color(0xFF00201D),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
@@ -481,9 +532,16 @@ fun EditorScreen(
             ElementPropertiesSheet(
                 element = sheetElement,
                 cellIndex = cellIndex.coerceIn(0, (sheetElement.cells.size - 1).coerceAtLeast(0)),
+                initialTab = focusTab,
                 onCellIndexChange = { cellIndex = it },
                 onChange = viewModel::updateElement,
                 onPickIcon = { viewModel.openIconPicker(sheetElement.id) },
+                onTestSignal = { spec ->
+                    // Única transmisión permitida desde el editor: acción explícita.
+                    spec.toSignal()?.let { signal ->
+                        scope.launch { container.irManager.transmit(signal) }
+                    }
+                },
                 onSave = { viewModel.save { viewModel.openSheet(null) } },
                 onCancel = { viewModel.openSheet(null) },
                 onDuplicate = {
@@ -557,10 +615,13 @@ private fun EditorCanvas(
     onSelect: (String, Boolean) -> Unit,
     onMove: (String, Float, Float) -> Unit,
     onResize: (String, Float, Float, Boolean) -> Unit,
+    onPersistMove: (String, Float, Float) -> Unit,
+    onPersistResize: (String, Float, Float) -> Unit,
     onOpenProperties: (String) -> Unit
 ) {
     val colors = LocalDilColors.current
     val density = LocalDensity.current
+    val accent = colors.accent
     val noopActions = remember { ElementActions(onPress = { _, _ -> }, onRelease = { _, _ -> }) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -571,128 +632,215 @@ private fun EditorCanvas(
         val gridStepY = (gridStepPx / heightPx).coerceAtLeast(0.0001f)
 
         if (gridEnabled) {
-            Canvas(Modifier.fillMaxSize()) {
-                val step = gridStepPx.coerceAtLeast(8f)
-                val dotColor = Color(0x26FFFFFF)
-                var x = step
-                while (x < size.width) {
-                    var y = step
-                    while (y < size.height) {
-                        drawCircle(
-                            color = dotColor,
-                            radius = 1.4f,
-                            center = androidx.compose.ui.geometry.Offset(x, y)
-                        )
-                        y += step
+            // drawWithCache: la malla de puntos se construye una sola vez por
+            // tamaño, no en cada fotograma.
+            Spacer(
+                Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val step = gridStepPx.coerceAtLeast(8f)
+                        val dotColor = Color(0x26FFFFFF)
+                        val radius = 1.4f
+                        onDrawBehind {
+                            var x = step
+                            while (x < size.width) {
+                                var y = step
+                                while (y < size.height) {
+                                    drawCircle(dotColor, radius, Offset(x, y))
+                                    y += step
+                                }
+                                x += step
+                            }
+                        }
                     }
-                    x += step
-                }
-            }
+            )
         }
 
-        elements.sortedBy { it.zIndex }.forEach { element ->
+        // Orden estable por zIndex, sin asignar listas nuevas en cada frame.
+        val ordered = remember(elements) { elements.sortedBy { it.zIndex } }
+
+        ordered.forEach { element ->
             if (element.hidden) return@forEach
-            val selected = element.id in selectedIds
-            val widthDp = (element.width * widthPx).toDp(density)
-            val heightDp = (element.height * heightPx).toDp(density)
-
-            Box(
-                Modifier
-                    .padding(
-                        start = (element.x * widthPx).toDp(density),
-                        top = (element.y * heightPx).toDp(density)
-                    )
-                    .size(widthDp, heightDp)
-            ) {
-                Box(Modifier.fillMaxSize().rotate(element.rotation)) {
-                    ElementView(
-                        element = element,
-                        actions = noopActions,
-                        modifier = Modifier.fillMaxSize(),
-                        interactive = false
-                    )
-                }
-
-                if (selected) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        drawRect(
-                            color = colors.accent,
-                            style = Stroke(
-                                width = 2.5f,
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
-                            )
-                        )
-                    }
-                }
+            key(element.id) {
+                val selected = element.id in selectedIds
+                val gesture = remember(element.id) { ElementGestureState() }
+                val widthDp = (element.width * widthPx).toDp(density)
+                val heightDp = (element.height * heightPx).toDp(density)
 
                 Box(
                     Modifier
-                        .fillMaxSize()
-                        .pointerInput(element.id, element.locked) {
-                            detectTapGestures(
-                                onTap = { onSelect(element.id, false) },
-                                onDoubleTap = {
-                                    onSelect(element.id, false)
-                                    onOpenProperties(element.id)
-                                },
-                                onLongPress = { onSelect(element.id, true) }
-                            )
+                        .offset(
+                            x = (element.x * widthPx).toDp(density),
+                            y = (element.y * heightPx).toDp(density)
+                        )
+                        .size(widthDp, heightDp)
+                        // Todo el gesto se resuelve en la fase de capa: ni
+                        // recomposición ni medida por fotograma.
+                        .graphicsLayer {
+                            translationX = gesture.dxFraction * widthPx
+                            translationY = gesture.dyFraction * heightPx
+                            val sx = (element.width + gesture.dwFraction) / element.width
+                            val sy = (element.height + gesture.dhFraction) / element.height
+                            scaleX = sx.coerceIn(0.2f, 6f)
+                            scaleY = sy.coerceIn(0.2f, 6f)
+                            transformOrigin = TransformOrigin(0f, 0f)
                         }
-                        .pointerInput(element.id, element.locked, snap) {
-                            if (element.locked) return@pointerInput
-                            detectDragGestures(
-                                onDragStart = { onSelect(element.id, false) },
-                                onDrag = { change, drag ->
-                                    change.consume()
-                                    var dx = drag.x / widthPx
-                                    var dy = drag.y / heightPx
-                                    if (snap) {
-                                        val targetX = element.x + dx
-                                        dx = (targetX / gridStepX).roundToInt() * gridStepX - element.x
-                                        val targetY = element.y + dy
-                                        dy = (targetY / gridStepY).roundToInt() * gridStepY - element.y
-                                    }
-                                    onMove(element.id, dx, dy)
-                                }
-                            )
-                        }
-                )
+                ) {
+                    Box(Modifier.fillMaxSize().rotate(element.rotation)) {
+                        ElementView(
+                            element = element,
+                            actions = noopActions,
+                            modifier = Modifier.fillMaxSize(),
+                            interactive = false,
+                            elementSize = DpSize(widthDp, heightDp)
+                        )
+                    }
 
-                if (selected && !element.locked) {
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(24.dp)
-                            .pointerInput(element.id) {
-                                detectDragGestures { change, drag ->
-                                    change.consume()
-                                    var dw = drag.x / widthPx
-                                    var dh = drag.y / heightPx
-                                    if (snap) {
-                                        val newWidth = element.width + dw
-                                        dw = (newWidth / gridStepX).roundToInt() * gridStepX - element.width
-                                        val newHeight = element.height + dh
-                                        dh = (newHeight / gridStepY).roundToInt() * gridStepY - element.height
-                                    }
-                                    onResize(element.id, dw, dh, false)
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Canvas(Modifier.size(24.dp)) {
-                            drawCircle(color = colors.accent)
-                            drawCircle(color = Color(0xFF00201D), radius = 4f)
+                    if (selected) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            drawRect(
+                                color = accent,
+                                style = Stroke(
+                                    width = 2.5f,
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+                                )
+                            )
                         }
                     }
-                }
 
-                if (element.locked) {
-                    Box(Modifier.align(Alignment.TopStart).padding(3.dp)) {
-                        SymbolIcon("lock", color = colors.accent, size = 12.sp)
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .pointerInput(element.id, element.locked) {
+                                detectTapGestures(
+                                    onTap = { onSelect(element.id, false) },
+                                    onDoubleTap = {
+                                        onSelect(element.id, false)
+                                        onOpenProperties(element.id)
+                                    },
+                                    onLongPress = { onSelect(element.id, true) }
+                                )
+                            }
+                            .pointerInput(element.id, element.locked, snap, gridStepX, gridStepY) {
+                                if (element.locked) return@pointerInput
+                                detectDragGestures(
+                                    onDragStart = {
+                                        gesture.beginMove()
+                                        onSelect(element.id, false)
+                                    },
+                                    onDrag = { change, drag ->
+                                        change.consume()
+                                        var dx = drag.x / widthPx
+                                        var dy = drag.y / heightPx
+                                        if (snap) {
+                                            val rawX = element.x + gesture.dxFraction + dx
+                                            val snappedX = (rawX / gridStepX).roundToInt() * gridStepX
+                                            dx = snappedX - element.x - gesture.dxFraction
+                                            val rawY = element.y + gesture.dyFraction + dy
+                                            val snappedY = (rawY / gridStepY).roundToInt() * gridStepY
+                                            dy = snappedY - element.y - gesture.dyFraction
+                                        }
+                                        // Solo se actualiza estado leído en fase de
+                                        // layout: no hay recomposición por fotograma.
+                                        gesture.dxFraction += dx
+                                        gesture.dyFraction += dy
+                                    },
+                                    onDragEnd = {
+                                        val finalDx = gesture.dxFraction
+                                        val finalDy = gesture.dyFraction
+                                        gesture.reset()
+                                        onPersistMove(element.id, finalDx, finalDy)
+                                    },
+                                    onDragCancel = {
+                                        val finalDx = gesture.dxFraction
+                                        val finalDy = gesture.dyFraction
+                                        gesture.reset()
+                                        onPersistMove(element.id, finalDx, finalDy)
+                                    }
+                                )
+                            }
+                    )
+
+                    if (selected && !element.locked) {
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(26.dp)
+                                .pointerInput(element.id, snap, gridStepX, gridStepY) {
+                                    detectDragGestures(
+                                        onDrag = { change, drag ->
+                                            change.consume()
+                                            var dw = drag.x / widthPx
+                                            var dh = drag.y / heightPx
+                                            if (snap) {
+                                                val rawW = element.width + gesture.dwFraction + dw
+                                                val snappedW =
+                                                    (rawW / gridStepX).roundToInt() * gridStepX
+                                                dw = snappedW - element.width - gesture.dwFraction
+                                                val rawH = element.height + gesture.dhFraction + dh
+                                                val snappedH =
+                                                    (rawH / gridStepY).roundToInt() * gridStepY
+                                                dh = snappedH - element.height - gesture.dhFraction
+                                            }
+                                            gesture.dwFraction += dw
+                                            gesture.dhFraction += dh
+                                        },
+                                        onDragEnd = {
+                                            val finalDw = gesture.dwFraction
+                                            val finalDh = gesture.dhFraction
+                                            gesture.reset()
+                                            onPersistResize(element.id, finalDw, finalDh)
+                                        },
+                                        onDragCancel = {
+                                            val finalDw = gesture.dwFraction
+                                            val finalDh = gesture.dhFraction
+                                            gesture.reset()
+                                            onPersistResize(element.id, finalDw, finalDh)
+                                        }
+                                    )
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(Modifier.size(26.dp)) {
+                                drawCircle(color = accent)
+                                drawCircle(color = Color(0xFF00201D), radius = 4.5f)
+                            }
+                        }
+                    }
+
+                    if (element.locked) {
+                        Box(Modifier.align(Alignment.TopStart).padding(3.dp)) {
+                            SymbolIcon("lock", color = accent, size = 12.sp)
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * Estado transitorio de un gesto sobre un elemento.
+ *
+ * Se lee únicamente dentro de bloques de fase de layout, de modo que arrastrar
+ * o redimensionar a 120 FPS no provoca recomposición alguna: solo se vuelve a
+ * medir y colocar el elemento afectado.
+ */
+private class ElementGestureState {
+    var dxFraction by mutableFloatStateOf(0f)
+    var dyFraction by mutableFloatStateOf(0f)
+    var dwFraction by mutableFloatStateOf(0f)
+    var dhFraction by mutableFloatStateOf(0f)
+
+    fun beginMove() {
+        // Nada que preparar: los deltas ya se leen de forma diferida.
+    }
+
+    fun reset() {
+        dxFraction = 0f
+        dyFraction = 0f
+        dwFraction = 0f
+        dhFraction = 0f
     }
 }
 

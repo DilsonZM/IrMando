@@ -6,6 +6,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.dilson.remoteir.AppContainer
 import com.dilson.remoteir.data.preferences.AppSettings
+import com.dilson.remoteir.core.display.RefreshRateMode
 import com.dilson.remoteir.data.preferences.ThemeMode
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -51,6 +52,14 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setFullscreen(enabled: Boolean) = viewModelScope.launch {
         container.settingsRepository.setFullscreen(enabled)
+    }
+
+    fun setRefreshRateMode(mode: RefreshRateMode) = viewModelScope.launch {
+        container.settingsRepository.setRefreshRateMode(mode)
+    }
+
+    fun setPerformanceMonitor(enabled: Boolean) = viewModelScope.launch {
+        container.settingsRepository.setPerformanceMonitor(enabled)
     }
 
     fun setThemeColors(accent: Long, background: Long, surface: Long, button: Long, border: Long) =

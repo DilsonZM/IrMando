@@ -35,8 +35,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dilson.remoteir.AppContainer
+import com.dilson.remoteir.core.display.DisplayCapabilities
+import com.dilson.remoteir.core.display.DisplayRefreshRateController
+import com.dilson.remoteir.core.display.RefreshRateMode
 import com.dilson.remoteir.data.preferences.ThemeMode
 import com.dilson.remoteir.ui.AppViewModel
 import com.dilson.remoteir.ui.icons.SymbolCatalog
@@ -101,6 +105,48 @@ fun SettingsScreen(
                     if (ranges.isEmpty()) "No reportadas"
                     else ranges.joinToString(", ") { "${it.first}–${it.last} Hz" }
                 )
+            }
+
+            SectionTitle("Fluidez y rendimiento")
+            SettingsCard {
+                val activity = LocalContext.current as? android.app.Activity
+                val capabilities = remember(activity) {
+                    activity?.let { DisplayRefreshRateController.capabilities(it) }
+                        ?: DisplayCapabilities(emptyList(), 0f)
+                }
+                val availableModes = remember(capabilities) { capabilities.selectableModes() }
+
+                Text(
+                    "Panel: ${DisplayRefreshRateController.describe(capabilities)}",
+                    color = colors.textSecondary,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.size(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    availableModes.forEach { mode ->
+                        RateOption(
+                            mode = mode,
+                            selected = settings.refreshRateMode == mode,
+                            onClick = { appViewModel.setRefreshRateMode(mode) }
+                        )
+                    }
+                }
+                Spacer(Modifier.size(10.dp))
+                HorizontalDivider(color = colors.border)
+                Spacer(Modifier.size(8.dp))
+                SwitchRow(
+                    title = "Monitor de rendimiento",
+                    description = "Muestra Hz, FPS, jank y P95/P99 en pantalla",
+                    checked = settings.performanceMonitor,
+                    onChange = appViewModel::setPerformanceMonitor
+                )
+                if (availableModes.size <= 1) {
+                    Text(
+                        "Este panel solo reporta una frecuencia; las opciones se limitan a lo disponible.",
+                        color = colors.textSecondary,
+                        fontSize = 10.sp
+                    )
+                }
             }
 
             SectionTitle("Tema")
@@ -312,6 +358,59 @@ private fun SwitchRow(
             Text(description, color = colors.textSecondary, fontSize = 11.sp)
         }
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun RateOption(
+    mode: RefreshRateMode,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = LocalDilColors.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) colors.accent.copy(alpha = 0.14f) else colors.button)
+            .border(
+                1.dp,
+                if (selected) colors.accent else colors.border,
+                RoundedCornerShape(12.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                mode.label,
+                color = if (selected) colors.accent else colors.textPrimary,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            )
+            Text(
+                mode.description,
+                color = colors.textSecondary,
+                fontSize = 10.sp
+            )
+        }
+        Box(
+            Modifier
+                .size(18.dp)
+                .clip(CircleShape)
+                .border(2.dp, if (selected) colors.accent else colors.border, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            if (selected) {
+                Box(
+                    Modifier
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(colors.accent)
+                )
+            }
+        }
     }
 }
 

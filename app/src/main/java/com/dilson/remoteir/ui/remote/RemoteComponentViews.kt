@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -34,6 +36,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dilson.remoteir.domain.model.ButtonShape
@@ -53,10 +56,15 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+/** Repetición mantenida: solo para controles que la declaran. */
+private fun holdDelay(element: RemoteElement): Long =
+    if (element.repeatOnHold || element.type == ElementType.ROCKER_V) 350L else 0L
+
 /** Callbacks de interacción de un control. */
 data class ElementActions(
     val onPress: (RemoteElement, RemoteCell) -> Unit,
     val onRelease: (RemoteElement, RemoteCell) -> Unit,
+    val onLongPress: ((RemoteElement, RemoteCell) -> Unit)? = null,
     val onTapCell: ((RemoteElement, RemoteCell) -> Unit)? = null
 )
 
@@ -69,18 +77,19 @@ fun ElementView(
     element: RemoteElement,
     actions: ElementActions,
     modifier: Modifier = Modifier,
-    interactive: Boolean = true
+    interactive: Boolean = true,
+    elementSize: DpSize? = null
 ) {
     if (element.hidden) return
     val style = element.style
     when (element.type) {
-        ElementType.BUTTON -> SingleButton(element, style, actions, modifier, interactive)
-        ElementType.BUTTON_ROW -> ButtonRow(element, actions, modifier, interactive)
-        ElementType.ROCKER_V -> Rocker(element, actions, modifier, interactive, vertical = true)
-        ElementType.ROCKER_H -> Rocker(element, actions, modifier, interactive, vertical = false)
-        ElementType.DPAD -> DPad(element, actions, modifier, interactive)
-        ElementType.NUMPAD -> Numpad(element, actions, modifier, interactive)
-        ElementType.MEDIA_ROW -> MediaRow(element, actions, modifier, interactive)
+        ElementType.BUTTON -> SingleButton(element, style, actions, modifier, interactive, elementSize)
+        ElementType.BUTTON_ROW -> ButtonRow(element, actions, modifier, interactive, elementSize)
+        ElementType.ROCKER_V -> Rocker(element, actions, modifier, interactive, true, elementSize)
+        ElementType.ROCKER_H -> Rocker(element, actions, modifier, interactive, false, elementSize)
+        ElementType.DPAD -> DPad(element, actions, modifier, interactive, elementSize)
+        ElementType.NUMPAD -> Numpad(element, actions, modifier, interactive, elementSize)
+        ElementType.MEDIA_ROW -> MediaRow(element, actions, modifier, interactive, elementSize)
         ElementType.LABEL -> Text(
             text = element.label,
             color = style.textColor.toComposeColor(),
@@ -98,7 +107,8 @@ private fun SingleButton(
     style: ButtonStyle,
     actions: ElementActions,
     modifier: Modifier,
-    interactive: Boolean
+    interactive: Boolean,
+    size: DpSize?
 ) {
     val cell = element.primaryCell ?: RemoteCell()
     Box(modifier) {
@@ -109,10 +119,12 @@ private fun SingleButton(
             enabled = interactive,
             selected = style.accent,
             modifier = Modifier.fillMaxSize(),
+            availableHeight = size?.height,
+            holdDelayMs = holdDelay(element),
             onPress = { actions.onPress(element, cell) },
-            onRelease = { actions.onRelease(element, cell) }
+            onRelease = { actions.onRelease(element, cell) },
+            onLongPress = actions.onLongPress?.let { { it(element, cell) } }
         )
-        CellStatusBadge(cell, Modifier.align(Alignment.TopEnd))
     }
 }
 
@@ -121,7 +133,8 @@ private fun ButtonRow(
     element: RemoteElement,
     actions: ElementActions,
     modifier: Modifier,
-    interactive: Boolean
+    interactive: Boolean,
+    size: DpSize?
 ) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         element.cells.forEach { cell ->
@@ -132,10 +145,12 @@ private fun ButtonRow(
                     icon = cell.icon,
                     enabled = interactive,
                     modifier = Modifier.fillMaxSize(),
+                    availableHeight = size?.height,
+                    holdDelayMs = holdDelay(element),
                     onPress = { actions.onPress(element, cell) },
-                    onRelease = { actions.onRelease(element, cell) }
+                    onRelease = { actions.onRelease(element, cell) },
+                    onLongPress = actions.onLongPress?.let { { it(element, cell) } }
                 )
-                CellStatusBadge(cell, Modifier.align(Alignment.TopEnd))
             }
         }
     }
@@ -147,8 +162,10 @@ private fun Rocker(
     actions: ElementActions,
     modifier: Modifier,
     interactive: Boolean,
-    vertical: Boolean
+    vertical: Boolean,
+    size: DpSize?
 ) {
+    val cellHeight = if (size != null) size.height * 0.42f else null
     val plus = element.cellByRole(CellRole.PLUS) ?: element.cells.getOrNull(0)
     val minus = element.cellByRole(CellRole.MINUS) ?: element.cells.getOrNull(2)
     val middleCell = element.cellByRole(CellRole.LABEL)
@@ -165,8 +182,11 @@ private fun Rocker(
                         icon = plus.icon.ifBlank { "add" },
                         enabled = interactive,
                         modifier = Modifier.fillMaxSize(),
+                        availableHeight = cellHeight,
+                        holdDelayMs = holdDelay(element),
                         onPress = { actions.onPress(element, plus) },
-                        onRelease = { actions.onRelease(element, plus) }
+                        onRelease = { actions.onRelease(element, plus) },
+                        onLongPress = actions.onLongPress?.let { { it(element, plus) } }
                     )
                 }
             }
@@ -187,8 +207,11 @@ private fun Rocker(
                         icon = minus.icon.ifBlank { "remove" },
                         enabled = interactive,
                         modifier = Modifier.fillMaxSize(),
+                        availableHeight = cellHeight,
+                        holdDelayMs = holdDelay(element),
                         onPress = { actions.onPress(element, minus) },
-                        onRelease = { actions.onRelease(element, minus) }
+                        onRelease = { actions.onRelease(element, minus) },
+                        onLongPress = actions.onLongPress?.let { { it(element, minus) } }
                     )
                 }
             }
@@ -203,8 +226,11 @@ private fun Rocker(
                         icon = minus.icon.ifBlank { "remove" },
                         enabled = interactive,
                         modifier = Modifier.fillMaxSize(),
+                        availableHeight = cellHeight,
+                        holdDelayMs = holdDelay(element),
                         onPress = { actions.onPress(element, minus) },
-                        onRelease = { actions.onRelease(element, minus) }
+                        onRelease = { actions.onRelease(element, minus) },
+                        onLongPress = actions.onLongPress?.let { { it(element, minus) } }
                     )
                 }
             }
@@ -223,8 +249,11 @@ private fun Rocker(
                         icon = plus.icon.ifBlank { "add" },
                         enabled = interactive,
                         modifier = Modifier.fillMaxSize(),
+                        availableHeight = cellHeight,
+                        holdDelayMs = holdDelay(element),
                         onPress = { actions.onPress(element, plus) },
-                        onRelease = { actions.onRelease(element, plus) }
+                        onRelease = { actions.onRelease(element, plus) },
+                        onLongPress = actions.onLongPress?.let { { it(element, plus) } }
                     )
                 }
             }
@@ -238,7 +267,8 @@ private fun DPad(
     element: RemoteElement,
     actions: ElementActions,
     modifier: Modifier,
-    interactive: Boolean
+    interactive: Boolean,
+    boxSize: DpSize?
 ) {
     val colors = LocalDilColors.current
     val style = element.style
@@ -264,11 +294,84 @@ private fun DPad(
     val borderColor = style.borderColor.toComposeColor()
 
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val diameter = if (maxWidth < maxHeight) maxWidth else maxHeight
+        val diameter = boxSize?.let { if (it.width < it.height) it.width else it.height }
+            ?: (if (maxWidth < maxHeight) maxWidth else maxHeight)
 
-        Canvas(
+        Spacer(
             modifier = Modifier
                 .size(diameter)
+                .drawWithCache {
+                    // Los trazados de la cruceta se calculan una sola vez por
+                    // tamaño; dibujar solo actualiza la capa.
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val outer = min(size.width, size.height) / 2f * 0.98f
+                    val inner = outer * 0.37f
+                    val strokeWidth = style.borderWidth.coerceAtLeast(1.25f)
+
+                    data class Segment(val role: String, val start: Float)
+                    val segments = listOf(
+                        Segment(CellRole.UP, -135f),
+                        Segment(CellRole.RIGHT, -45f),
+                        Segment(CellRole.DOWN, 45f),
+                        Segment(CellRole.LEFT, 135f)
+                    )
+                    val paths = segments.associate { segment ->
+                        segment.role to wedgePath(cx, cy, inner, outer * 0.985f, segment.start, 90f)
+                    }
+                    val separators = listOf(-135f, -45f, 45f, 135f).map { angle ->
+                        val rad = Math.toRadians(angle.toDouble())
+                        Offset(
+                            cx + inner * cos(rad).toFloat(),
+                            cy + inner * sin(rad).toFloat()
+                        ) to Offset(
+                            cx + outer * cos(rad).toFloat(),
+                            cy + outer * sin(rad).toFloat()
+                        )
+                    }
+
+                    onDrawBehind {
+                        // Lecturas de estado dentro del bloque de dibujo: pulsar
+                        // la cruceta no provoca recomposición.
+                        val activeRole = pressedRole
+                        val trackColor = colors.background.copy(alpha = 0.85f)
+
+                        drawCircle(color = trackColor, radius = outer, center = Offset(cx, cy))
+
+                        segments.forEach { segment ->
+                            val active = activeRole == segment.role
+                            val path = paths.getValue(segment.role)
+                            drawPath(path, color = if (active) accent.copy(alpha = 0.30f) else baseColor)
+                            drawPath(
+                                path = path,
+                                color = if (active) accent else borderColor,
+                                style = Stroke(width = strokeWidth)
+                            )
+                        }
+
+                        separators.forEach { (start, end) ->
+                            drawLine(
+                                color = borderColor,
+                                start = start,
+                                end = end,
+                                strokeWidth = strokeWidth
+                            )
+                        }
+
+                        val okActive = activeRole == CellRole.OK
+                        drawCircle(
+                            color = if (okActive) accent.copy(alpha = 0.35f) else baseColor,
+                            radius = inner,
+                            center = Offset(cx, cy)
+                        )
+                        drawCircle(
+                            color = if (okActive) accent else borderColor,
+                            radius = inner,
+                            center = Offset(cx, cy),
+                            style = Stroke(width = strokeWidth)
+                        )
+                    }
+                }
                 .pointerInput(interactive) {
                     if (!interactive) return@pointerInput
                     awaitEachGesture {
@@ -285,7 +388,9 @@ private fun DPad(
                             distance > outer * 1.05f -> null
                             distance <= inner -> CellRole.OK
                             else -> {
-                                var angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
+                                var angle = Math.toDegrees(
+                                    atan2(dy.toDouble(), dx.toDouble())
+                                ).toFloat()
                                 if (angle < 0) angle += 360f
                                 when {
                                     angle >= 315f || angle < 45f -> CellRole.RIGHT
@@ -307,61 +412,7 @@ private fun DPad(
                         pressedRole = null
                     }
                 }
-        ) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val outer = min(size.width, size.height) / 2f * 0.98f
-            val inner = outer * 0.37f
-            val stroke = style.borderWidth.coerceAtLeast(1.25f)
-
-            // Pista oscura para que los segmentos se distingan entre sí.
-            drawCircle(color = colors.background.copy(alpha = 0.85f), radius = outer, center = Offset(cx, cy))
-
-            data class Segment(val role: String, val start: Float)
-            val segments = listOf(
-                Segment(CellRole.UP, -135f),
-                Segment(CellRole.RIGHT, -45f),
-                Segment(CellRole.DOWN, 45f),
-                Segment(CellRole.LEFT, 135f)
-            )
-            segments.forEach { segment ->
-                val active = pressedRole == segment.role
-                val fill = if (active) accent.copy(alpha = 0.30f) else baseColor
-                drawPath(
-                    path = wedgePath(cx, cy, inner, outer * 0.985f, segment.start, 90f),
-                    color = fill
-                )
-                drawPath(
-                    path = wedgePath(cx, cy, inner, outer * 0.985f, segment.start, 90f),
-                    color = if (active) accent else borderColor,
-                    style = Stroke(width = stroke)
-                )
-            }
-
-            // Separadores entre segmentos.
-            listOf(-135f, -45f, 45f, 135f).forEach { angle ->
-                val rad = Math.toRadians(angle.toDouble())
-                drawLine(
-                    color = borderColor,
-                    start = Offset(cx + inner * cos(rad).toFloat(), cy + inner * sin(rad).toFloat()),
-                    end = Offset(cx + outer * cos(rad).toFloat(), cy + outer * sin(rad).toFloat()),
-                    strokeWidth = stroke
-                )
-            }
-
-            val okActive = pressedRole == CellRole.OK
-            drawCircle(
-                color = if (okActive) accent.copy(alpha = 0.35f) else baseColor,
-                radius = inner,
-                center = Offset(cx, cy)
-            )
-            drawCircle(
-                color = if (okActive) accent else borderColor,
-                radius = inner,
-                center = Offset(cx, cy),
-                style = Stroke(width = stroke)
-            )
-        }
+        )
 
         val iconSize = (element.style.iconSize * (diameter.value / 220f)).coerceIn(14f, 40f).sp
         val iconColor = style.iconColor.toComposeColor()
@@ -464,8 +515,10 @@ private fun Numpad(
     element: RemoteElement,
     actions: ElementActions,
     modifier: Modifier,
-    interactive: Boolean
+    interactive: Boolean,
+    size: DpSize?
 ) {
+    val cellHeight = if (size != null) size.height / 4f else null
     val rows = element.cells.chunked(3)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         rows.forEach { rowCells ->
@@ -478,10 +531,12 @@ private fun Numpad(
                             icon = cell.icon,
                             enabled = interactive,
                             modifier = Modifier.fillMaxSize(),
+                            availableHeight = cellHeight,
+                            holdDelayMs = holdDelay(element),
                             onPress = { actions.onPress(element, cell) },
-                            onRelease = { actions.onRelease(element, cell) }
+                            onRelease = { actions.onRelease(element, cell) },
+                            onLongPress = actions.onLongPress?.let { { it(element, cell) } }
                         )
-                        CellStatusBadge(cell, Modifier.align(Alignment.TopEnd))
                     }
                 }
             }
@@ -494,7 +549,8 @@ private fun MediaRow(
     element: RemoteElement,
     actions: ElementActions,
     modifier: Modifier,
-    interactive: Boolean
+    interactive: Boolean,
+    size: DpSize?
 ) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         element.cells.forEach { cell ->
@@ -505,10 +561,12 @@ private fun MediaRow(
                     icon = cell.icon,
                     enabled = interactive,
                     modifier = Modifier.fillMaxSize(),
+                    availableHeight = size?.height,
+                    holdDelayMs = holdDelay(element),
                     onPress = { actions.onPress(element, cell) },
-                    onRelease = { actions.onRelease(element, cell) }
+                    onRelease = { actions.onRelease(element, cell) },
+                    onLongPress = actions.onLongPress?.let { { it(element, cell) } }
                 )
-                CellStatusBadge(cell, Modifier.align(Alignment.TopEnd))
             }
         }
     }

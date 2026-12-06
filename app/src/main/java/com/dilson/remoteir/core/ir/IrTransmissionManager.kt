@@ -103,6 +103,7 @@ class IrTransmissionManager(
      * La primera trama se envía de inmediato.
      */
     fun startRepeating(signal: IrSignal, buttonId: String? = null) {
+        IrTxRecorder.mark("startRepeating")
         stopRepeating()
         activeButtonId = buttonId
         repeatJob = scope.launch {
@@ -119,11 +120,16 @@ class IrTransmissionManager(
 
                     while (isActive) {
                         activeSleep(NecEncoder.REPEAT_INTERVAL_MS)
+                        IrTxRecorder.mark("repeat-tick")
                         val repeatPattern = when (signal) {
                             is IrSignal.Nec -> encoder.encodeRepeat(signal)
                             is IrSignal.Raw -> signal.pattern
                         }
                         val repeatResult = transmitter.transmit(signal.frequency, repeatPattern)
+                        IrTxRecorder.record(
+                            (signal as? IrSignal.Nec)?.hex ?: "RAW-repeat",
+                            repeatResult.isSuccess
+                        )
                         if (repeatResult.isFailure) {
                             report(signal, repeatResult)
                             break
@@ -157,6 +163,8 @@ class IrTransmissionManager(
             is IrSignal.Nec -> signal.hex
             is IrSignal.Raw -> null
         }
+        // Registro verificable (solo en builds de depuración).
+        IrTxRecorder.record(hex ?: "RAW", result.isSuccess)
         _feedback.emit(
             IrFeedback(
                 hex = hex,

@@ -2,6 +2,7 @@ package com.dilson.remoteir
 
 import android.app.Application
 import android.content.Context
+import com.dilson.remoteir.core.display.FrameStatsMonitor
 import com.dilson.remoteir.core.ir.AndroidIrTransmitter
 import com.dilson.remoteir.core.ir.IrTransmissionManager
 import com.dilson.remoteir.data.database.AppDatabase
@@ -24,6 +25,7 @@ class AppContainer(context: Context) {
     val settingsRepository: SettingsRepository = SettingsRepository(appContext)
     val transmitter = AndroidIrTransmitter(appContext)
     val irManager = IrTransmissionManager(transmitter)
+    val frameMonitor = FrameStatsMonitor()
 
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -42,6 +44,7 @@ class RemoteIrApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        com.dilson.remoteir.core.ir.IrTxRecorder.install(this, BuildConfig.DEBUG)
         container.seedIfNeeded()
     }
 }
