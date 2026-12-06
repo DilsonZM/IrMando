@@ -1,0 +1,412 @@
+{
+  "schema": "irblaster.share",
+  "version": 1,
+  "kind": "collection",
+  "remotes": [
+    {
+      "id": 65107,
+      "buttons": [
+        {
+          "id": "2a0e2fe5-80ec-417c-8cf4-474ecc372bd5",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Fuente / Mode",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807F10EF"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "ba8897e8-b757-43b8-ad07-a941917af073",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Vol +",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807F12ED"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "307b4f7f-9e2a-453a-9b0e-ef8a7e31c2b9",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Menú? 02",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807F02FD"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "930f6760-dba7-4db3-a60f-f27a6b950beb",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Enter? D8",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807FD827"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "e2678148-a810-40c3-a89f-146118f02633",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Prueba 88",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807F8877"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "9c29fa33-5239-4891-94f3-f7797ddf2f97",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Prueba 48",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807F48B7"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "646ff0c4-28e7-451e-b8d6-53e432a3f3b1",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Prueba 98",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807F9867"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "437ae0d3-bc98-4765-9a0b-f99a6cd3f721",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Prueba B8",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807FB847"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "8437e129-9096-4662-8e11-18a584984dd2",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Prueba A8",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807FA857"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "128664c2-62ae-4b6c-b572-83c33f16d764",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Prueba C8",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807FC837"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "c6177f7c-9b7e-459a-bfe1-152f9448ac18",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Prueba 04",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807F04FB"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "884876d3-4fc0-4e56-baf1-750271d6b7ea",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Prueba 84",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807F847B"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "42e15eab-0fc3-48b5-9e92-ac9de5f09b1e",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Prueba 1A",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807F1AE5"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "69f7edfe-4181-41f8-a281-275f50717df8",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Prueba 2A",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807F2AD5"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "cae8983b-748b-4565-8cfa-852b7f07639f",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Prueba 3A",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807F3AC5"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "c7499935-35b1-4f46-a1f2-e8e8eebb2786",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Prueba 4A",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807F4AB5"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "2cc7cad5-fe70-468c-a696-89a55b9efeed",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Prueba 5A",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807F5AA5"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "0c53f9e2-9d80-4949-b16e-bd3f34470dc8",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Prueba 6A",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807F6A95"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "f2ce0abe-eca3-4a53-a138-81b42d112464",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Prueba BA",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807FBA45"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "645cfa01-04e8-4862-95fe-5c3d58c85d62",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Prueba DA",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807FDA25"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "2bcdf719-d47f-4029-8ba4-1bd5e5714914",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Prueba EA",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807FEA15"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        },
+        {
+          "id": "b8b4170f-280c-49a3-be9b-9f0bd24b7d31",
+          "code": null,
+          "rawData": null,
+          "frequency": 38000,
+          "image": "Prueba FA",
+          "isImage": false,
+          "necBitOrder": null,
+          "protocol": "nec",
+          "protocolParams": {
+            "hex": "807FFA05"
+          },
+          "iconCodePoint": null,
+          "iconFontFamily": null,
+          "iconFontPackage": null,
+          "iconColor": null,
+          "buttonColor": null
+        }
+      ],
+      "name": "Soundstream VR-651B - Navegación IR",
+      "useNewStyle": false
+    }
+  ],
+  "macros": [],
+  "images": {}
+}
