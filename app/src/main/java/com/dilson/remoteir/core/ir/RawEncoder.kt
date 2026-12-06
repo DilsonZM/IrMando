@@ -57,6 +57,29 @@ object RawEncoder {
         return if (bits == 32) value else null
     }
 
+    /**
+     * Igual que [decodeNecMsbFirst] pero asumiendo bit menos significativo
+     * primero. Permite reconocer capturas de mandos que usan ese orden.
+     */
+    fun decodeNecLsbFirst(patternText: String): Long? {
+        val pattern = parse(patternText).getOrNull() ?: return null
+        if (pattern.size < 2 + 32 * 2) return null
+        var value = 0L
+        var index = 2
+        var bits = 0
+        while (index + 1 < pattern.size && bits < 32) {
+            val mark = pattern[index]
+            if (mark !in MIN_MARK_US..MAX_MARK_US) return null
+            val space = pattern[index + 1]
+            if (space > ONE_SPACE_THRESHOLD_US) {
+                value = value or (1L shl bits)
+            }
+            index += 2
+            bits++
+        }
+        return if (bits == 32) value else null
+    }
+
     private const val MIN_MARK_US = 300
     private const val MAX_MARK_US = 1200
     private const val ONE_SPACE_THRESHOLD_US = 1000

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dilson.remoteir.core.ir.IrSignal
 import com.dilson.remoteir.core.ir.NecBitOrder
+import com.dilson.remoteir.core.ir.NecEncoder
 import com.dilson.remoteir.core.ir.NecCode
 import com.dilson.remoteir.core.ir.RawEncoder
 import com.dilson.remoteir.domain.model.CommandSpec
@@ -77,6 +78,7 @@ fun IrCodeEditor(
         mutableStateOf(command.frequency.toString())
     }
     var message by remember { mutableStateOf<String?>(null) }
+    val necEncoder = remember { NecEncoder() }
 
     val header = headerText.toIntOrNull(16) ?: defaultHeader
     val commandByte = parsedFrame?.let { NecCode.commandOf(it) }
@@ -135,6 +137,62 @@ fun IrCodeEditor(
         val byte = NecCode.parseCommandByte(cleaned).getOrNull() ?: return
         message = null
         commit(NecCode.buildFrame(header, byte))
+    }
+
+    /**
+     * Convierte la trama NEC actual en su captura RAW equivalente.
+     *
+     * Usa el codificador NEC real (9000/4500, 560/560 y 560/1690 µs), así que
+     * el RAW generado es exactamente la señal que ya se transmitía: el radio
+     * recibe los mismos pulsos. No es una aproximación.
+     */
+    fun necToRaw() {
+        val frame = NecCode.parseFrame(command.hex, header).getOrNull()
+        if (frame == null) {
+            message = "No hay un código NEC válido que convertir"
+            return
+        }
+        val pattern = necEncoder.encode(
+            IrSignal.Nec(
+                value = frame,
+                frequency = frequencyText.toIntOrNull() ?: command.frequency,
+                bitOrder = command.bitOrder
+            )
+        )
+        onCommandChange(
+            command.copy(
+                protocol = IrProtocol.RAW,
+                rawPattern = RawEncoder.toText(pattern),
+                hex = NecCode.toHex(frame)
+            )
+        )
+        message = "Convertido a RAW (${pattern.size} valores). El código NEC se conserva."
+    }
+
+    /**
+     * Intenta recuperar la trama NEC desde el RAW actual.
+     * Solo funciona si el RAW decodifica como NEC de 32 bits; si no, avisa.
+     */
+    fun rawToNec() {
+        val decoded = RawEncoder.decodeNecMsbFirst(command.rawPattern)
+            ?: RawEncoder.decodeNecLsbFirst(command.rawPattern)
+        if (decoded == null) {
+            message = "Este RAW no corresponde a una trama NEC de 32 bits"
+            return
+        }
+        onCommandChange(
+            command.copy(
+                protocol = IrProtocol.NEC,
+                hex = NecCode.toHex(decoded),
+                bitOrder = if (RawEncoder.decodeNecMsbFirst(command.rawPattern) != null) {
+                    NecBitOrder.MSB_FIRST
+                } else {
+                    NecBitOrder.LSB_FIRST
+                }
+            )
+        )
+        headerText = NecCode.toHex(NecCode.headerOf(decoded).toLong()).takeLast(4)
+        message = "Interpretado como NEC ${NecCode.toHex(decoded)}"
     }
 
     Column(Modifier.fillMaxWidth()) {
@@ -236,6 +294,17 @@ fun IrCodeEditor(
                     onTestSignal(spec)
                     message = "Señal enviada"
                 }
+            }
+        }
+
+        // Conversión entre formatos: ambos sentidos son posibles porque la
+        // señal NEC es determinista y se puede codificar en microsegundos.
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!isRaw) {
+                MiniAction("Convertir NEC → RAW", partial = true) { necToRaw() }
+            } else {
+                MiniAction("Interpretar RAW → NEC", partial = true) { rawToNec() }
             }
         }
 
@@ -390,18 +459,45 @@ private fun SegmentButton(
 }
 
 @Composable
-private fun MiniAction(text: String, accent: Boolean = false, onClick: () -> Unit) {
+private fun MiniAction(
+    text: String,
+    accent: Boolean = false,
+    /** Estilo secundario con borde de acento, para acciones destacadas. */
+    partial: Boolean = false,
+    onClick: () -> Unit
+) {
     val colors = LocalDilColors.current
     Box(
         Modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(if (accent) colors.accent else colors.button)
+            .background(
+                when {
+                    accent -> colors.accent
+                    partial -> colors.accent.copy(alpha = 0.15f)
+                    else -> colors.button
+                }
+            )
+            .then(
+                if (partial) {
+                    Modifier.border(
+                        1.dp,
+                        colors.accent.copy(alpha = 0.7f),
+                        RoundedCornerShape(10.dp)
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Text(
             text,
-            color = if (accent) Color(0xFF00201D) else colors.textPrimary,
+            color = when {
+                accent -> Color(0xFF00201D)
+                partial -> colors.accent
+                else -> colors.textPrimary
+            },
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold
         )

@@ -160,6 +160,27 @@ fun EditorScreen(
             IconAction("redo", if (state.canRedo) colors.textPrimary else colors.border) {
                 if (state.canRedo) viewModel.redo()
             }
+            // Crear un botón nuevo: abre su editor directamente.
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.accent.copy(alpha = 0.15f))
+                    .border(1.dp, colors.accent, RoundedCornerShape(10.dp))
+                    .clickable { viewModel.addButton() }
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SymbolIcon("add", color = colors.accent, size = 15.sp)
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        "Botón",
+                        color = colors.accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            Spacer(Modifier.width(6.dp))
             Box(
                 Modifier
                     .clip(RoundedCornerShape(10.dp))
@@ -296,21 +317,6 @@ fun EditorScreen(
                 }
             }
 
-            // Botón flotante para crear elementos sin salir del control.
-            Box(
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(14.dp)
-                    .size(58.dp)
-                    .clip(CircleShape)
-                    .background(colors.accent)
-                    .clickable { viewModel.addButton() },
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    SymbolIcon("add", color = Color(0xFF00201D), size = 24.sp)
-                }
-            }
         }
 
         Row(
