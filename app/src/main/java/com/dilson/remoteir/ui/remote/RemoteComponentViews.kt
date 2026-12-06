@@ -111,15 +111,18 @@ private fun SingleButton(
     size: DpSize?
 ) {
     val cell = element.primaryCell ?: RemoteCell()
+    val cellStyle = cell.styleOverride ?: style
     Box(modifier) {
         IrButton(
-            style = style,
+            style = cellStyle,
             label = cell.label.ifBlank { element.label },
             icon = cell.icon,
-            enabled = interactive,
-            selected = style.accent,
+            enabled = true,
+            inputEnabled = interactive,
+            selected = cellStyle.accent,
             modifier = Modifier.fillMaxSize(),
             availableHeight = size?.height,
+            availableSize = size,
             holdDelayMs = holdDelay(element),
             onPress = { actions.onPress(element, cell) },
             onRelease = { actions.onRelease(element, cell) },
@@ -143,7 +146,8 @@ private fun ButtonRow(
                     style = element.style,
                     label = cell.label,
                     icon = cell.icon,
-                    enabled = interactive,
+                    enabled = true,
+                    inputEnabled = interactive,
                     modifier = Modifier.fillMaxSize(),
                     availableHeight = size?.height,
                     holdDelayMs = holdDelay(element),
@@ -180,7 +184,8 @@ private fun Rocker(
                         style = style,
                         label = "",
                         icon = plus.icon.ifBlank { "add" },
-                        enabled = interactive,
+                        enabled = true,
+                        inputEnabled = interactive,
                         modifier = Modifier.fillMaxSize(),
                         availableHeight = cellHeight,
                         holdDelayMs = holdDelay(element),
@@ -205,7 +210,8 @@ private fun Rocker(
                         style = style,
                         label = "",
                         icon = minus.icon.ifBlank { "remove" },
-                        enabled = interactive,
+                        enabled = true,
+                        inputEnabled = interactive,
                         modifier = Modifier.fillMaxSize(),
                         availableHeight = cellHeight,
                         holdDelayMs = holdDelay(element),
@@ -224,7 +230,8 @@ private fun Rocker(
                         style = style,
                         label = "",
                         icon = minus.icon.ifBlank { "remove" },
-                        enabled = interactive,
+                        enabled = true,
+                        inputEnabled = interactive,
                         modifier = Modifier.fillMaxSize(),
                         availableHeight = cellHeight,
                         holdDelayMs = holdDelay(element),
@@ -247,7 +254,8 @@ private fun Rocker(
                         style = style,
                         label = "",
                         icon = plus.icon.ifBlank { "add" },
-                        enabled = interactive,
+                        enabled = true,
+                        inputEnabled = interactive,
                         modifier = Modifier.fillMaxSize(),
                         availableHeight = cellHeight,
                         holdDelayMs = holdDelay(element),
@@ -519,6 +527,12 @@ private fun Numpad(
     size: DpSize?
 ) {
     val cellHeight = if (size != null) size.height / 4f else null
+    val cellWidth = if (size != null) size.width / 3f else null
+    val cellSize = if (cellWidth != null && cellHeight != null) {
+        DpSize(cellWidth, cellHeight)
+    } else {
+        null
+    }
     val rows = element.cells.chunked(3)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         rows.forEach { rowCells ->
@@ -526,12 +540,14 @@ private fun Numpad(
                 rowCells.forEach { cell ->
                     Box(Modifier.weight(1f).fillMaxSize()) {
                         IrButton(
-                            style = element.style,
+                            style = cell.styleOverride ?: element.style,
                             label = cell.label,
                             icon = cell.icon,
-                            enabled = interactive,
+                            enabled = true,
+                        inputEnabled = interactive,
                             modifier = Modifier.fillMaxSize(),
                             availableHeight = cellHeight,
+                            availableSize = cellSize,
                             holdDelayMs = holdDelay(element),
                             onPress = { actions.onPress(element, cell) },
                             onRelease = { actions.onRelease(element, cell) },
@@ -554,14 +570,29 @@ private fun MediaRow(
 ) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         element.cells.forEach { cell ->
-            Box(Modifier.weight(1f).fillMaxSize()) {
+            val isPrimary = cell.role == CellRole.PLAY
+            val cellStyle = cell.styleOverride ?: when {
+                isPrimary -> element.style.copy(
+                    shape = ButtonShape.CIRCLE,
+                    accent = true,
+                    backgroundColor = 0xFF14343A
+                )
+                else -> element.style.copy(shape = ButtonShape.CIRCLE)
+            }
+            Box(
+                Modifier
+                    .weight(if (isPrimary) 1.3f else 1f)
+                    .fillMaxSize()
+            ) {
                 IrButton(
-                    style = element.style,
+                    style = cellStyle,
                     label = "",
                     icon = cell.icon,
-                    enabled = interactive,
+                    enabled = true,
+                    inputEnabled = interactive,
                     modifier = Modifier.fillMaxSize(),
                     availableHeight = size?.height,
+                    availableSize = size?.let { DpSize(it.width / 6.3f, it.height) },
                     holdDelayMs = holdDelay(element),
                     onPress = { actions.onPress(element, cell) },
                     onRelease = { actions.onRelease(element, cell) },

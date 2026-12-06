@@ -48,9 +48,7 @@ data class RemoteUiState(
     val activeProfile: RemoteProfile? = null,
     val pageIndex: Int = 0,
     val settings: AppSettings = AppSettings(),
-    val ir: IrAvailability = IrAvailability(false, false, emptyList()),
-    val feedback: IrFeedback? = null,
-    val feedbackCounter: Int = 0
+    val ir: IrAvailability = IrAvailability(false, false, emptyList())
 )
 
 class RemoteViewModel(private val container: AppContainer) : ViewModel() {
@@ -59,6 +57,10 @@ class RemoteViewModel(private val container: AppContainer) : ViewModel() {
 
     private val feedbackState = MutableStateFlow<IrFeedback?>(null)
     private val feedbackCounter = MutableStateFlow(0)
+
+    /** Último resultado de transmisión, recogido solo por el aviso inferior. */
+    val feedback: StateFlow<IrFeedback?> = feedbackState.asStateFlow()
+    val feedbackVersion: StateFlow<Int> = feedbackCounter.asStateFlow()
     private val irState = MutableStateFlow(container.irManager.availability())
     private val requestedPage = MutableStateFlow<Int?>(null)
 
@@ -66,13 +68,16 @@ class RemoteViewModel(private val container: AppContainer) : ViewModel() {
     private val _contextTarget = MutableStateFlow<Pair<String, String>?>(null)
     val contextTarget: StateFlow<Pair<String, String>?> = _contextTarget.asStateFlow()
 
+    /**
+     * El estado de la pantalla no incluye la confirmación de transmisión: si lo
+     * hiciera, cada pulsación recompondría los ~25 botones de la página. El
+     * aviso se recoge por separado dentro de su propio composable.
+     */
     val state: StateFlow<RemoteUiState> = combine(
         container.remoteRepository.observeProfiles(),
         container.settingsRepository.settings,
-        feedbackState,
-        feedbackCounter,
         requestedPage
-    ) { profiles, settings, feedback, counter, overridePage ->
+    ) { profiles, settings, overridePage ->
         val active = profiles.firstOrNull { it.id == settings.activeProfileId }
             ?: profiles.firstOrNull { it.isDefault }
             ?: profiles.firstOrNull()
@@ -85,9 +90,7 @@ class RemoteViewModel(private val container: AppContainer) : ViewModel() {
             activeProfile = active,
             pageIndex = page,
             settings = settings,
-            ir = irState.value,
-            feedback = feedback,
-            feedbackCounter = counter
+            ir = irState.value
         )
     }.stateIn(
         viewModelScope,

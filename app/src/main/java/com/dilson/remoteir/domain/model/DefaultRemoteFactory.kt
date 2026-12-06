@@ -131,190 +131,349 @@ object DefaultRemoteFactory {
         cells = listOf(cell(CellRole.OK, label, icon, command))
     )
 
+    // ---- Estilos del mando físico ----
+
+    /** Encendido: círculo rojo. */
+    private val powerStyle = ButtonStyle(
+        shape = ButtonShape.CIRCLE,
+        backgroundColor = 0xFFFF3045,
+        iconColor = 0xFFFFFFFF,
+        textColor = 0xFFFFFFFF,
+        borderColor = 0xFF8E1424,
+        borderWidth = 1.5f,
+        iconSize = 30f,
+        contentMode = ContentMode.ICON_ONLY
+    )
+
+    /** Fuente: rectángulo redondeado ancho. */
+    private val sourceStyle = ButtonStyle(
+        shape = ButtonShape.ROUNDED_RECT,
+        backgroundColor = 0xFF2A3038,
+        borderColor = 0xFF3E4551,
+        cornerRadius = 24f,
+        iconSize = 26f,
+        contentMode = ContentMode.ICON_ONLY
+    )
+
+    /** Silencio: círculo neutro. */
+    private val muteStyle = ButtonStyle(
+        shape = ButtonShape.CIRCLE,
+        backgroundColor = 0xFF2A3038,
+        borderColor = 0xFF3E4551,
+        iconSize = 27f,
+        contentMode = ContentMode.ICON_ONLY
+    )
+
+    /** Home / Lista / Atrás: círculos pequeños. */
+    private val navStyle = ButtonStyle(
+        shape = ButtonShape.CIRCLE,
+        backgroundColor = 0xFF1F242B,
+        borderColor = 0xFF363D47,
+        iconSize = 23f,
+        contentMode = ContentMode.ICON_ONLY
+    )
+
+    /** Balancines laterales. */
+    private val rockerStyle = ButtonStyle(
+        shape = ButtonShape.ROUNDED_RECT,
+        backgroundColor = 0xFF272D36,
+        borderColor = 0xFF3B424D,
+        cornerRadius = 26f,
+        iconSize = 26f,
+        contentMode = ContentMode.ICON_ONLY
+    )
+
+    /** Cruceta. */
+    private val dpadStyle = ButtonStyle(
+        shape = ButtonShape.CIRCLE,
+        backgroundColor = 0xFF232830,
+        borderColor = 0xFF3A414C,
+        borderWidth = 1.5f,
+        iconSize = 26f,
+        contentMode = ContentMode.ICON_ONLY
+    )
+
+    /** Teclado numérico: teclas circulares. */
+    private val numpadStyle = ButtonStyle(
+        shape = ButtonShape.CIRCLE,
+        backgroundColor = 0xFF252B33,
+        borderColor = 0xFF3A414C,
+        iconColor = 0xFFFFFFFF,
+        textColor = 0xFFFFFFFF,
+        fontSize = 18f,
+        fontWeight = 500,
+        contentMode = ContentMode.TEXT_ONLY
+    )
+
+    private fun circle(
+        label: String,
+        icon: String,
+        command: CommandSpec,
+        x: Float,
+        y: Float,
+        size: Float,
+        style: ButtonStyle
+    ) = RemoteElement(
+        type = ElementType.BUTTON,
+        label = label,
+        x = x,
+        y = y,
+        width = size,
+        // Para una forma circular el alto debe ser cuadrado en píxeles:
+        // el lienzo es 0,62 veces más alto que ancho (alto = ancho / 0,62).
+        height = size * CANVAS_ASPECT,
+        style = style,
+        cells = listOf(cell(CellRole.OK, label, icon, command))
+    )
+
+    private fun rounded(
+        label: String,
+        icon: String,
+        command: CommandSpec,
+        x: Float,
+        y: Float,
+        width: Float,
+        height: Float,
+        style: ButtonStyle
+    ) = RemoteElement(
+        type = ElementType.BUTTON,
+        label = label,
+        x = x,
+        y = y,
+        width = width,
+        height = height,
+        style = style,
+        cells = listOf(cell(CellRole.OK, label, icon, command))
+    )
+
     fun create(): RemoteProfile {
         val principal = RemotePage(
             name = "Principal",
             order = 0,
-            elements = listOf(
-                // Fila 1: encendido / fuente / silencio
-                RemoteElement(
-                    type = ElementType.BUTTON_ROW,
-                    label = "Fila superior",
-                    x = 0.05f, y = 0.012f, width = 0.90f, height = 0.072f,
-                    cells = listOf(
-                        cell(
-                            "power", "", "power_settings_new",
-                            nec(
-                                SoundstreamCodes.POWER_EXPORT, PENDING,
-                                alternative = SoundstreamCodes.POWER_DOC,
-                                sourceId = "ddfc0d8e",
-                                notes = "El export usa 807F28D7; el documento indica 807F807F."
-                            )
+            elements = buildList {
+                // ---------- Fila 1: encendido / fuente / silencio ----------
+                add(
+                    circle(
+                        label = "Encendido",
+                        icon = "power_settings_new",
+                        command = nec(
+                            SoundstreamCodes.POWER_EXPORT, PENDING,
+                            alternative = SoundstreamCodes.POWER_DOC,
+                            sourceId = "ddfc0d8e",
+                            notes = "El export usa 807F28D7; el documento indica 807F807F."
                         ),
-                        cell(
-                            "source", "", "devices",
-                            nec(SoundstreamCodes.MODE, CONFIRMED, sourceId = "23612a54")
-                        ),
-                        cell(
-                            "mute", "", "volume_off",
-                            nec(SoundstreamCodes.MUTE, CONFIRMED, sourceId = "18bde737")
-                        )
+                        x = 0.05f, y = 0.012f, size = 0.165f, style = powerStyle
                     )
-                ),
-                // Fila 2: Home / lista / atrás
-                RemoteElement(
-                    type = ElementType.BUTTON_ROW,
-                    label = "Fila navegación",
-                    x = 0.05f, y = 0.098f, width = 0.90f, height = 0.072f,
-                    cells = listOf(
-                        cell(
-                            "home", "", "home",
-                            nec(SoundstreamCodes.HOME, PENDING, sourceId = "32c282ca")
+                )
+                add(
+                    rounded(
+                        label = "Fuente",
+                        icon = "source",
+                        command = nec(
+                            SoundstreamCodes.MODE, CONFIRMED, sourceId = "23612a54"
                         ),
-                        cell(
-                            "files", "", "folder",
-                            nec("", UNTESTED, notes = "Función pendiente de descubrir")
-                        ),
-                        cell(
-                            "back", "", "arrow_back",
-                            nec(
-                                SoundstreamCodes.BACK_LEFT, PENDING, sourceId = "a90c3045",
-                                notes = "Candidato por icono chevron-left del export."
-                            )
-                        )
+                        x = 0.262f, y = 0.028f, width = 0.476f, height = 0.083f,
+                        style = sourceStyle
                     )
-                ),
-                // Balancín de volumen
-                RemoteElement(
-                    type = ElementType.ROCKER_V,
-                    label = "Volumen",
-                    x = 0.012f, y = 0.205f, width = 0.15f, height = 0.34f,
-                    cells = listOf(
-                        cell(
-                            CellRole.PLUS, "VOL +", "add",
-                            nec(SoundstreamCodes.VOL_UP, CONFIRMED, sourceId = "e02c077b")
+                )
+                add(
+                    circle(
+                        label = "Silencio",
+                        icon = "volume_off",
+                        command = nec(
+                            SoundstreamCodes.MUTE, CONFIRMED, sourceId = "18bde737"
                         ),
-                        cell(CellRole.LABEL, "VOL", "", CommandSpec()),
-                        cell(
-                            CellRole.MINUS, "VOL -", "remove",
-                            nec(
-                                SoundstreamCodes.VOL_DOWN, PENDING, sourceId = "b314187e",
-                                notes = "El documento describe Vol- como captura RAW."
-                            )
-                        )
+                        x = 0.785f, y = 0.012f, size = 0.165f, style = muteStyle
                     )
-                ),
-                // Cruceta
-                RemoteElement(
-                    type = ElementType.DPAD,
-                    label = "Cruceta",
-                    x = 0.19f, y = 0.195f, width = 0.62f, height = 0.36f,
-                    cells = listOf(
-                        cell(
-                            CellRole.UP, "", "keyboard_arrow_up",
-                            nec(
-                                SoundstreamCodes.NAV_UP, PENDING, sourceId = "28c8b5af",
-                                notes = "El propietario ya tiene arriba funcional; confirmar asignación."
-                            )
+                )
+
+                // ---------- Fila 2: home / lista / atrás ----------
+                add(
+                    circle(
+                        label = "Home",
+                        icon = "home",
+                        command = nec(
+                            SoundstreamCodes.HOME, PENDING, sourceId = "32c282ca"
                         ),
-                        cell(CellRole.DOWN, "", "keyboard_arrow_down",
-                            nec(
-                                SoundstreamCodes.NAV_DOWN, PENDING, sourceId = "929d2f9f",
-                                notes = "El propietario ya tiene abajo funcional; confirmar asignación."
-                            )
-                        ),
-                        cell(CellRole.LEFT, "", "keyboard_arrow_left",
-                            nec("", UNTESTED, notes = "Dirección izquierda pendiente")
-                        ),
-                        cell(CellRole.RIGHT, "", "keyboard_arrow_right",
-                            nec("", UNTESTED, notes = "Dirección derecha pendiente")
-                        ),
-                        cell(CellRole.OK, "OK", "check", nec("", UNTESTED, notes = "Enter pendiente"))
+                        x = 0.115f, y = 0.128f, size = 0.145f, style = navStyle
                     )
-                ),
-                // Balancín de pista
-                RemoteElement(
-                    type = ElementType.ROCKER_V,
-                    label = "Pista",
-                    x = 0.838f, y = 0.205f, width = 0.15f, height = 0.34f,
-                    cells = listOf(
-                        cell(
-                            CellRole.PLUS, "PISTA +", "skip_next",
-                            nec(
-                                SoundstreamCodes.NEXT, PENDING, sourceId = "2c122cbb",
-                                notes = "Icono angle-double-right del export."
-                            )
-                        ),
-                        cell(CellRole.LABEL, "PISTA", "", CommandSpec()),
-                        cell(
-                            CellRole.MINUS, "PISTA -", "skip_previous",
-                            nec(
-                                SoundstreamCodes.PREVIOUS, PENDING, sourceId = "c6f40584",
-                                notes = "Icono angle-double-left del export."
-                            )
-                        )
+                )
+                add(
+                    circle(
+                        label = "Lista",
+                        icon = "list",
+                        command = nec("", UNTESTED, notes = "Lista de archivos pendiente"),
+                        x = 0.428f, y = 0.128f, size = 0.145f, style = navStyle
                     )
-                ),
-                // Controles multimedia
-                RemoteElement(
-                    type = ElementType.MEDIA_ROW,
-                    label = "Multimedia",
-                    x = 0.05f, y = 0.583f, width = 0.90f, height = 0.07f,
-                    cells = listOf(
-                        cell(
-                            CellRole.SHUFFLE, "", "shuffle",
-                            nec(SoundstreamCodes.RANDOM, CONFIRMED, sourceId = "44007c5c")
+                )
+                add(
+                    circle(
+                        label = "Atrás",
+                        icon = "arrow_back",
+                        command = nec(
+                            SoundstreamCodes.BACK_LEFT, PENDING, sourceId = "a90c3045",
+                            notes = "Candidato por icono chevron-left del export."
                         ),
-                        cell(
-                            CellRole.REWIND, "", "fast_rewind",
-                            nec(SoundstreamCodes.REWIND, CONFIRMED, sourceId = "")
-                        ),
-                        cell(
-                            CellRole.PLAY, "", "play_arrow",
-                            nec(SoundstreamCodes.PLAY_PAUSE, CONFIRMED, sourceId = "894864df")
-                        ),
-                        cell(
-                            CellRole.FORWARD, "", "fast_forward",
-                            nec(SoundstreamCodes.FORWARD, CONFIRMED, sourceId = "")
-                        ),
-                        cell(
-                            CellRole.REPEAT, "", "repeat",
-                            nec(SoundstreamCodes.REPEAT_AB, CONFIRMED, sourceId = "e4c13c9e")
-                        ),
-                        cell(
-                            CellRole.STOP, "", "stop",
-                            nec(
-                                SoundstreamCodes.STOP_CANDIDATE, PENDING, sourceId = "485b38ad",
-                                notes = "El documento indica que Stop es captura RAW."
-                            )
-                        )
+                        x = 0.741f, y = 0.128f, size = 0.145f, style = navStyle
                     )
-                ),
-                // Teclado numérico
-                RemoteElement(
-                    type = ElementType.NUMPAD,
-                    label = "Teclado",
-                    x = 0.05f, y = 0.665f, width = 0.90f, height = 0.30f,
-                    cells = buildList {
-                        for (digit in 1..9) {
-                            add(
-                                cell(
-                                    digit.toString(), digit.toString(), "",
-                                    nec(SoundstreamCodes.DIGITS.getValue(digit), CONFIRMED)
+                )
+
+                // ---------- Balancín de volumen (izquierda) ----------
+                add(
+                    RemoteElement(
+                        type = ElementType.ROCKER_V,
+                        label = "Volumen",
+                        x = 0.018f, y = 0.258f, width = 0.165f, height = 0.315f,
+                        style = rockerStyle,
+                        cells = listOf(
+                            cell(
+                                CellRole.PLUS, "VOL +", "add",
+                                nec(SoundstreamCodes.VOL_UP, CONFIRMED, sourceId = "e02c077b")
+                            ),
+                            cell(CellRole.LABEL, "VOL", "", CommandSpec()),
+                            cell(
+                                CellRole.MINUS, "VOL -", "remove",
+                                nec(
+                                    SoundstreamCodes.VOL_DOWN, PENDING, sourceId = "b314187e",
+                                    notes = "El documento describe Vol- como captura RAW."
                                 )
                             )
-                        }
-                        add(cell("band", "BAND", "", nec("", UNTESTED, notes = "Band pendiente")))
-                        add(
+                        )
+                    )
+                )
+
+                // ---------- Cruceta (centro) ----------
+                add(
+                    RemoteElement(
+                        type = ElementType.DPAD,
+                        label = "Cruceta",
+                        x = 0.20f, y = 0.238f, width = 0.60f, height = 0.60f * CANVAS_ASPECT,
+                        style = dpadStyle,
+                        cells = listOf(
                             cell(
-                                "0", "0", "",
-                                nec(SoundstreamCodes.DIGITS.getValue(0), CONFIRMED)
+                                CellRole.UP, "", "keyboard_arrow_up",
+                                nec(
+                                    SoundstreamCodes.NAV_UP, PENDING, sourceId = "28c8b5af",
+                                    notes = "El propietario ya tiene arriba funcional; confirmar asignación."
+                                )
+                            ),
+                            cell(
+                                CellRole.DOWN, "", "keyboard_arrow_down",
+                                nec(
+                                    SoundstreamCodes.NAV_DOWN, PENDING, sourceId = "929d2f9f",
+                                    notes = "El propietario ya tiene abajo funcional; confirmar asignación."
+                                )
+                            ),
+                            cell(
+                                CellRole.LEFT, "", "keyboard_arrow_left",
+                                nec("", UNTESTED, notes = "Dirección izquierda pendiente")
+                            ),
+                            cell(
+                                CellRole.RIGHT, "", "keyboard_arrow_right",
+                                nec("", UNTESTED, notes = "Dirección derecha pendiente")
+                            ),
+                            cell(
+                                CellRole.OK, "OK", "check",
+                                nec("", UNTESTED, notes = "Enter pendiente")
                             )
                         )
-                        add(cell("eq", "EQ", "", nec("", UNTESTED, notes = "EQ pendiente")))
-                    }
+                    )
                 )
-            )
+
+                // ---------- Balancín de pista (derecha) ----------
+                add(
+                    RemoteElement(
+                        type = ElementType.ROCKER_V,
+                        label = "Pista",
+                        x = 0.817f, y = 0.258f, width = 0.165f, height = 0.315f,
+                        style = rockerStyle,
+                        cells = listOf(
+                            cell(
+                                CellRole.PLUS, "PISTA +", "skip_next",
+                                nec(
+                                    SoundstreamCodes.NEXT, PENDING, sourceId = "2c122cbb",
+                                    notes = "Icono angle-double-right del export."
+                                )
+                            ),
+                            cell(CellRole.LABEL, "PISTA", "", CommandSpec()),
+                            cell(
+                                CellRole.MINUS, "PISTA -", "skip_previous",
+                                nec(
+                                    SoundstreamCodes.PREVIOUS, PENDING, sourceId = "c6f40584",
+                                    notes = "Icono angle-double-left del export."
+                                )
+                            )
+                        )
+                    )
+                )
+
+                // ---------- Multimedia ----------
+                add(
+                    RemoteElement(
+                        type = ElementType.MEDIA_ROW,
+                        label = "Multimedia",
+                        x = 0.04f, y = 0.628f, width = 0.92f, height = 0.082f,
+                        style = rockerStyle,
+                        cells = listOf(
+                            cell(
+                                CellRole.SHUFFLE, "", "shuffle",
+                                nec(SoundstreamCodes.RANDOM, CONFIRMED, sourceId = "44007c5c")
+                            ),
+                            cell(
+                                CellRole.REWIND, "", "fast_rewind",
+                                nec(SoundstreamCodes.REWIND, CONFIRMED, sourceId = "")
+                            ),
+                            cell(
+                                CellRole.PLAY, "", "play_arrow",
+                                nec(SoundstreamCodes.PLAY_PAUSE, CONFIRMED, sourceId = "894864df")
+                            ),
+                            cell(
+                                CellRole.FORWARD, "", "fast_forward",
+                                nec(SoundstreamCodes.FORWARD, CONFIRMED, sourceId = "")
+                            ),
+                            cell(
+                                CellRole.REPEAT, "", "repeat",
+                                nec(SoundstreamCodes.REPEAT_AB, CONFIRMED, sourceId = "e4c13c9e")
+                            ),
+                            cell(
+                                CellRole.STOP, "", "stop",
+                                nec(
+                                    SoundstreamCodes.STOP_CANDIDATE, PENDING, sourceId = "485b38ad",
+                                    notes = "El documento indica que Stop es captura RAW."
+                                )
+                            )
+                        )
+                    )
+                )
+
+                // ---------- Teclado numérico ----------
+                add(
+                    RemoteElement(
+                        type = ElementType.NUMPAD,
+                        label = "Teclado",
+                        x = 0.04f, y = 0.722f, width = 0.92f, height = 0.272f,
+                        style = numpadStyle,
+                        cells = buildList {
+                            for (digit in 1..9) {
+                                add(
+                                    cell(
+                                        digit.toString(), digit.toString(), "",
+                                        nec(SoundstreamCodes.DIGITS.getValue(digit), CONFIRMED)
+                                    )
+                                )
+                            }
+                            add(cell("band", "BAND", "", nec("", UNTESTED, notes = "Band pendiente")))
+                            add(
+                                cell(
+                                    "0", "0", "",
+                                    nec(SoundstreamCodes.DIGITS.getValue(0), CONFIRMED)
+                                )
+                            )
+                            add(cell("eq", "EQ", "", nec("", UNTESTED, notes = "EQ pendiente")))
+                        }
+                    )
+                )
+            }
         )
 
         val functions = RemotePage(
@@ -351,6 +510,14 @@ object DefaultRemoteFactory {
             pages = listOf(principal, functions, rawPage)
         )
     }
+
+    /**
+     * Relación ancho/alto del lienzo del control: `RemoteScreen` usa
+     * `aspectRatio(0.62f)`, así que el alto es ancho / 0,62.
+     * Sirve para que un botón circular tenga lados iguales en píxeles:
+     * una fracción de ancho `f` necesita una fracción de alto `f * 0,62`.
+     */
+    const val CANVAS_ASPECT = 0.54f
 
     private fun buildFunctionGrid(): List<RemoteElement> {
         data class Fn(

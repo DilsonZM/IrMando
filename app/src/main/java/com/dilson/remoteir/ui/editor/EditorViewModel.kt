@@ -226,28 +226,32 @@ class EditorViewModel(private val container: AppContainer) : ViewModel() {
         _state.value = _state.value.copy(selectedIds = setOf(element.id))
     }
 
+    /**
+     * Crea un botón vacío, lo selecciona y abre su editor: el flujo completo
+     * (nombre → icono → código → probar → guardar) queda a un solo toque.
+     */
     fun addButton() {
         val count = _state.value.page?.elements?.size ?: 0
         val style = _state.value.primarySelection?.style ?: ButtonStyle.DEFAULT
-        addElement(
-            RemoteElement(
-                type = ElementType.BUTTON,
-                label = "Nuevo",
-                x = 0.08f,
-                y = ((count % 8) * 0.11f + 0.02f).coerceAtMost(0.85f),
-                width = 0.2f,
-                height = 0.1f,
-                style = style,
-                cells = listOf(
-                    RemoteCell(
-                        role = CellRole.OK,
-                        label = "Nuevo",
-                        icon = "radio_button_unchecked",
-                        command = CommandSpec()
-                    )
+        val element = RemoteElement(
+            type = ElementType.BUTTON,
+            label = "Nuevo",
+            x = 0.08f,
+            y = ((count % 8) * 0.11f + 0.02f).coerceAtMost(0.85f),
+            width = 0.2f,
+            height = 0.124f,
+            style = style.copy(shape = com.dilson.remoteir.domain.model.ButtonShape.CIRCLE),
+            cells = listOf(
+                RemoteCell(
+                    role = CellRole.OK,
+                    label = "Nuevo",
+                    icon = "radio_button_unchecked",
+                    command = CommandSpec()
                 )
             )
         )
+        addElement(element)
+        _state.value = _state.value.copy(sheetElementId = element.id)
     }
 
     fun addComponent(type: ElementType) {

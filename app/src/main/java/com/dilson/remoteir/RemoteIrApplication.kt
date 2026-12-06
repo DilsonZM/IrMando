@@ -9,9 +9,11 @@ import com.dilson.remoteir.data.database.AppDatabase
 import com.dilson.remoteir.data.preferences.SettingsRepository
 import com.dilson.remoteir.data.repository.RemoteRepository
 import com.dilson.remoteir.domain.model.DefaultRemoteFactory
+import com.dilson.remoteir.domain.model.DesignMigration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Contenedor de dependencias simple (sin librerías de DI adicionales). */
@@ -32,7 +34,30 @@ class AppContainer(context: Context) {
     fun seedIfNeeded() {
         applicationScope.launch {
             remoteRepository.ensureSeeded { DefaultRemoteFactory.create() }
+            migrateDesignIfNeeded()
         }
+    }
+
+    /**
+     * Aplica el rediseño del mando una sola vez, conservando los códigos IR y
+     * los botones que el propietario haya añadido.
+     */
+    private suspend fun migrateDesignIfNeeded() {
+        val current = settingsRepository.settings.first()
+        if (current.designVersion >= DesignMigration.CURRENT_VERSION) return
+
+        val defaultEntity = database.profileDao().getDefault()
+        if (defaultEntity != null) {
+            val existing = remoteRepository.getProfile(defaultEntity.id)
+            if (existing != null) {
+                val result = DesignMigration.migrate(existing)
+                remoteRepository.saveProfile(result.profile)
+            }
+        }
+        // El rediseño se muestra desde la primera página y sin cuadrícula.
+        settingsRepository.setLastPage(0)
+        settingsRepository.setGridEnabled(false)
+        settingsRepository.setDesignVersion(DesignMigration.CURRENT_VERSION)
     }
 }
 

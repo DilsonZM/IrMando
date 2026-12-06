@@ -5,11 +5,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,7 +45,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
@@ -84,7 +91,10 @@ import kotlinx.coroutines.delay
  * dibujan con `interactive = false` y los gestos se dedican a seleccionar,
  * arrastrar y redimensionar.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class
+)
 @Composable
 fun EditorScreen(
     container: AppContainer,
@@ -171,6 +181,15 @@ fun EditorScreen(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Flechas explícitas: siempre hay forma de cambiar de página sin
+            // depender de un gesto sobre el lienzo.
+            IconAction(
+                "chevron_left",
+                if (state.pageIndex > 0) colors.textPrimary else colors.border
+            ) {
+                if (state.pageIndex > 0) viewModel.selectPage(state.pageIndex - 1)
+            }
+
             state.profile?.pages?.forEachIndexed { index, page ->
                 val active = index == state.pageIndex
                 Box(
@@ -178,10 +197,10 @@ fun EditorScreen(
                         .clip(RoundedCornerShape(9.dp))
                         .background(if (active) colors.accent.copy(alpha = 0.18f) else colors.button)
                         .border(1.dp, if (active) colors.accent else colors.border, RoundedCornerShape(9.dp))
-                        .clickable { viewModel.selectPage(index) }
-                        .pointerInput(index) {
-                            detectTapGestures(onLongPress = { pageNameDialog = index })
-                        }
+                        .combinedClickable(
+                            onClick = { viewModel.selectPage(index) },
+                            onLongClick = { pageNameDialog = index }
+                        )
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Text(
@@ -191,38 +210,86 @@ fun EditorScreen(
                     )
                 }
             }
+
+            IconAction(
+                "chevron_right",
+                if (state.pageIndex < (state.profile?.pages?.size ?: 1) - 1) colors.textPrimary
+                else colors.border
+            ) {
+                if (state.pageIndex < (state.profile?.pages?.size ?: 1) - 1) {
+                    viewModel.selectPage(state.pageIndex + 1)
+                }
+            }
             IconAction("add", colors.textSecondary) { viewModel.addPage() }
             IconAction("tune", colors.textSecondary) { showPageMenu = true }
         }
 
-        Box(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(8.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(colors.surface)
-                .border(1.dp, colors.border.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
-                .pointerInput(Unit) {
-                    detectTapGestures(onTap = { viewModel.clearSelection() })
-                }
-        ) {
-            val page = state.page
-            if (page != null) {
-                EditorCanvas(
-                    elements = page.elements,
-                    selectedIds = state.selectedIds,
-                    gridEnabled = appSettings.gridEnabled,
-                    gridDp = appSettings.gridSizeDp,
-                    snap = appSettings.snapToGrid,
-                    onSelect = viewModel::select,
-                    onMove = { id, dx, dy -> },
-                    onResize = { id, dw, dh, keep -> },
-                    onPersistMove = viewModel::moveBy,
-                    onPersistResize = { id, dw, dh -> viewModel.resizeBy(id, dw, dh) },
-                    onOpenProperties = { viewModel.openSheet(it) }
-                )
+        // El lienzo mantiene la apariencia exacta del control real. Un pager
+        // horizontal permite deslizar entre páginas desde cualquier zona libre;
+        // arrastrar un botón sigue moviéndolo, porque el botón consume el gesto.
+        val pages = state.profile?.pages.orEmpty()
+        val pagerState = rememberPagerState(
+            initialPage = state.pageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0)),
+            pageCount = { pages.size.coerceAtLeast(1) }
+        )
+
+        LaunchedEffect(state.pageIndex, pages.size) {
+            val target = state.pageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+            if (pages.isNotEmpty() && pagerState.currentPage != target) {
+                pagerState.scrollToPage(target)
             }
+        }
+        LaunchedEffect(pagerState, pages.size) {
+            snapshotFlow { pagerState.settledPage }.collect { page ->
+                if (pages.isNotEmpty() && page in pages.indices && page != state.pageIndex) {
+                    viewModel.selectPage(page)
+                }
+            }
+        }
+
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                beyondViewportPageCount = 1
+            ) { pageIndex ->
+                val page = pages.getOrNull(pageIndex)
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .pointerInput(pageIndex) {
+                            detectTapGestures(onTap = { viewModel.clearSelection() })
+                        }
+                ) {
+                    if (page != null) {
+                        EditorCanvas(
+                            elements = page.elements,
+                            selectedIds = state.selectedIds,
+                            gridEnabled = appSettings.gridEnabled,
+                            gridDp = appSettings.gridSizeDp,
+                            snap = appSettings.snapToGrid,
+                            onSelect = viewModel::select,
+                            onMove = { _, _, _ -> },
+                            onResize = { _, _, _, _ -> },
+                            onPersistMove = viewModel::moveBy,
+                            onPersistResize = { id, dw, dh -> viewModel.resizeBy(id, dw, dh) },
+                            // Un toque selecciona y abre el editor de ese botón.
+                            onOpenProperties = { id ->
+                                viewModel.select(id, false)
+                                viewModel.openSheet(id)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(
+                                    com.dilson.remoteir.domain.model.DefaultRemoteFactory.CANVAS_ASPECT
+                                )
+                        )
+                    }
+                    Spacer(Modifier.height(96.dp))
+                }
+            }
+
             if (state.loading) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("Cargando…", color = colors.textSecondary, fontSize = 12.sp)
@@ -230,29 +297,18 @@ fun EditorScreen(
             }
 
             // Botón flotante para crear elementos sin salir del control.
-            Row(
+            Box(
                 Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .align(Alignment.BottomEnd)
+                    .padding(14.dp)
+                    .size(58.dp)
+                    .clip(CircleShape)
+                    .background(colors.accent)
+                    .clickable { viewModel.addButton() },
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(colors.accent)
-                        .clickable { viewModel.addButton() }
-                        .padding(horizontal = 16.dp, vertical = 11.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SymbolIcon("add", color = Color(0xFF00201D), size = 16.sp)
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            "Añadir botón",
-                            color = Color(0xFF00201D),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    SymbolIcon("add", color = Color(0xFF00201D), size = 24.sp)
                 }
             }
         }
@@ -617,30 +673,30 @@ private fun EditorCanvas(
     onResize: (String, Float, Float, Boolean) -> Unit,
     onPersistMove: (String, Float, Float) -> Unit,
     onPersistResize: (String, Float, Float) -> Unit,
-    onOpenProperties: (String) -> Unit
+    onOpenProperties: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = LocalDilColors.current
     val density = LocalDensity.current
     val accent = colors.accent
     val noopActions = remember { ElementActions(onPress = { _, _ -> }, onRelease = { _, _ -> }) }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier) {
         val widthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val heightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
         val gridStepPx = with(density) { gridDp.dp.toPx() }
         val gridStepX = (gridStepPx / widthPx).coerceAtLeast(0.0001f)
         val gridStepY = (gridStepPx / heightPx).coerceAtLeast(0.0001f)
 
+        // Cuadrícula opcional y discreta (desactivada por defecto en Ajustes).
         if (gridEnabled) {
-            // drawWithCache: la malla de puntos se construye una sola vez por
-            // tamaño, no en cada fotograma.
             Spacer(
                 Modifier
                     .fillMaxSize()
                     .drawWithCache {
                         val step = gridStepPx.coerceAtLeast(8f)
-                        val dotColor = Color(0x26FFFFFF)
-                        val radius = 1.4f
+                        val dotColor = Color(0x1AFFFFFF)
+                        val radius = 1.2f
                         onDrawBehind {
                             var x = step
                             while (x < size.width) {
@@ -656,7 +712,6 @@ private fun EditorCanvas(
             )
         }
 
-        // Orden estable por zIndex, sin asignar listas nuevas en cada frame.
         val ordered = remember(elements) { elements.sortedBy { it.zIndex } }
 
         ordered.forEach { element ->
@@ -674,7 +729,7 @@ private fun EditorCanvas(
                             y = (element.y * heightPx).toDp(density)
                         )
                         .size(widthDp, heightDp)
-                        // Todo el gesto se resuelve en la fase de capa: ni
+                        // El gesto se resuelve en la fase de capa: ni
                         // recomposición ni medida por fotograma.
                         .graphicsLayer {
                             translationX = gesture.dxFraction * widthPx
@@ -696,6 +751,7 @@ private fun EditorCanvas(
                         )
                     }
 
+                    // Borde turquesa: única señal visual de selección.
                     if (selected) {
                         Canvas(Modifier.fillMaxSize()) {
                             drawRect(
@@ -708,26 +764,24 @@ private fun EditorCanvas(
                         }
                     }
 
+                    // Un toque selecciona y abre las propiedades.
+                    // Arrastrar mueve el elemento; el consumo del gesto impide
+                    // que el contenedor haga scroll al mismo tiempo.
                     Box(
                         Modifier
                             .fillMaxSize()
                             .pointerInput(element.id, element.locked) {
                                 detectTapGestures(
-                                    onTap = { onSelect(element.id, false) },
-                                    onDoubleTap = {
+                                    onTap = {
                                         onSelect(element.id, false)
                                         onOpenProperties(element.id)
-                                    },
-                                    onLongPress = { onSelect(element.id, true) }
+                                    }
                                 )
                             }
                             .pointerInput(element.id, element.locked, snap, gridStepX, gridStepY) {
                                 if (element.locked) return@pointerInput
                                 detectDragGestures(
-                                    onDragStart = {
-                                        gesture.beginMove()
-                                        onSelect(element.id, false)
-                                    },
+                                    onDragStart = { onSelect(element.id, false) },
                                     onDrag = { change, drag ->
                                         change.consume()
                                         var dx = drag.x / widthPx
@@ -740,8 +794,6 @@ private fun EditorCanvas(
                                             val snappedY = (rawY / gridStepY).roundToInt() * gridStepY
                                             dy = snappedY - element.y - gesture.dyFraction
                                         }
-                                        // Solo se actualiza estado leído en fase de
-                                        // layout: no hay recomposición por fotograma.
                                         gesture.dxFraction += dx
                                         gesture.dyFraction += dy
                                     },
@@ -761,51 +813,20 @@ private fun EditorCanvas(
                             }
                     )
 
+                    // Mangos de redimensionado en las cuatro esquinas.
                     if (selected && !element.locked) {
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomEnd)
-                                .size(26.dp)
-                                .pointerInput(element.id, snap, gridStepX, gridStepY) {
-                                    detectDragGestures(
-                                        onDrag = { change, drag ->
-                                            change.consume()
-                                            var dw = drag.x / widthPx
-                                            var dh = drag.y / heightPx
-                                            if (snap) {
-                                                val rawW = element.width + gesture.dwFraction + dw
-                                                val snappedW =
-                                                    (rawW / gridStepX).roundToInt() * gridStepX
-                                                dw = snappedW - element.width - gesture.dwFraction
-                                                val rawH = element.height + gesture.dhFraction + dh
-                                                val snappedH =
-                                                    (rawH / gridStepY).roundToInt() * gridStepY
-                                                dh = snappedH - element.height - gesture.dhFraction
-                                            }
-                                            gesture.dwFraction += dw
-                                            gesture.dhFraction += dh
-                                        },
-                                        onDragEnd = {
-                                            val finalDw = gesture.dwFraction
-                                            val finalDh = gesture.dhFraction
-                                            gesture.reset()
-                                            onPersistResize(element.id, finalDw, finalDh)
-                                        },
-                                        onDragCancel = {
-                                            val finalDw = gesture.dwFraction
-                                            val finalDh = gesture.dhFraction
-                                            gesture.reset()
-                                            onPersistResize(element.id, finalDw, finalDh)
-                                        }
-                                    )
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Canvas(Modifier.size(26.dp)) {
-                                drawCircle(color = accent)
-                                drawCircle(color = Color(0xFF00201D), radius = 4.5f)
-                            }
-                        }
+                        CornerHandles(
+                            element = element,
+                            gesture = gesture,
+                            widthPx = widthPx,
+                            heightPx = heightPx,
+                            snap = snap,
+                            gridStepX = gridStepX,
+                            gridStepY = gridStepY,
+                            accent = accent,
+                            onResize = onResize,
+                            onPersistResize = onPersistResize
+                        )
                     }
 
                     if (element.locked) {
@@ -820,21 +841,89 @@ private fun EditorCanvas(
 }
 
 /**
+ * Cuatro controladores de esquina. Cada uno ajusta tamaño y posición para que el
+ * vértice opuesto quede fijo, como en un editor gráfico convencional.
+ */
+@Composable
+private fun BoxScope.CornerHandles(
+    element: RemoteElement,
+    gesture: ElementGestureState,
+    widthPx: Float,
+    heightPx: Float,
+    snap: Boolean,
+    gridStepX: Float,
+    gridStepY: Float,
+    accent: Color,
+    onResize: (String, Float, Float, Boolean) -> Unit,
+    onPersistResize: (String, Float, Float) -> Unit
+) {
+    data class Corner(val alignment: Alignment, val sx: Float, val sy: Float)
+
+    val corners = listOf(
+        Corner(Alignment.TopStart, -1f, -1f),
+        Corner(Alignment.TopEnd, 1f, -1f),
+        Corner(Alignment.BottomStart, -1f, 1f),
+        Corner(Alignment.BottomEnd, 1f, 1f)
+    )
+
+    corners.forEach { corner ->
+        Box(
+            Modifier
+                .align(corner.alignment)
+                .size(30.dp)
+                .pointerInput(element.id, corner.alignment) {
+                    detectDragGestures(
+                        onDrag = { change, drag ->
+                            change.consume()
+                            var dw = (drag.x / widthPx) * corner.sx
+                            var dh = (drag.y / heightPx) * corner.sy
+                            if (snap) {
+                                val newWidth = element.width + gesture.dwFraction + dw
+                                dw = (newWidth / gridStepX).roundToInt() * gridStepX -
+                                    element.width - gesture.dwFraction
+                                val newHeight = element.height + gesture.dhFraction + dh
+                                dh = (newHeight / gridStepY).roundToInt() * gridStepY -
+                                    element.height - gesture.dhFraction
+                            }
+                            gesture.dwFraction += dw
+                            gesture.dhFraction += dh
+                        },
+                        onDragEnd = {
+                            val dw = gesture.dwFraction
+                            val dh = gesture.dhFraction
+                            gesture.reset()
+                            onPersistResize(element.id, dw, dh)
+                        },
+                        onDragCancel = {
+                            val dw = gesture.dwFraction
+                            val dh = gesture.dhFraction
+                            gesture.reset()
+                            onPersistResize(element.id, dw, dh)
+                        }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(Modifier.size(14.dp)) {
+                drawCircle(color = accent)
+                drawCircle(color = Color(0xFF00201D), radius = 2.6f)
+            }
+        }
+    }
+}
+
+/**
  * Estado transitorio de un gesto sobre un elemento.
  *
- * Se lee únicamente dentro de bloques de fase de layout, de modo que arrastrar
- * o redimensionar a 120 FPS no provoca recomposición alguna: solo se vuelve a
- * medir y colocar el elemento afectado.
+ * Se lee únicamente dentro de bloques de fase de layout/capa, de modo que
+ * arrastrar o redimensionar no provoca recomposición: solo se vuelve a medir y
+ * colocar el elemento afectado.
  */
 private class ElementGestureState {
     var dxFraction by mutableFloatStateOf(0f)
     var dyFraction by mutableFloatStateOf(0f)
     var dwFraction by mutableFloatStateOf(0f)
     var dhFraction by mutableFloatStateOf(0f)
-
-    fun beginMove() {
-        // Nada que preparar: los deltas ya se leen de forma diferida.
-    }
 
     fun reset() {
         dxFraction = 0f
@@ -843,7 +932,6 @@ private class ElementGestureState {
         dhFraction = 0f
     }
 }
-
 @Composable
 private fun IconAction(name: String, tint: Color, onClick: () -> Unit) {
     Box(

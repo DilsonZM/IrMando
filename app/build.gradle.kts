@@ -24,9 +24,10 @@ android {
 
     buildTypes {
         release {
-            // Compilación de rendimiento real: sin minificación agresiva (evita
-            // romper Room/serialización) pero sin hooks de depuración.
-            isMinifyEnabled = false
+            // Compilación de rendimiento real: R8 con ofuscación y eliminación
+            // de código no usado, sin hooks de depuración.
+            isMinifyEnabled = true
+            isShrinkResources = true
             isDebuggable = false
             // Perfilable para gfxinfo/Perfetto sin depender de la firma de debug.
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

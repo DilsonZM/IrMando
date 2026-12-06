@@ -136,7 +136,7 @@ fun RemoteScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(0.62f)
+                            .aspectRatio(com.dilson.remoteir.domain.model.DefaultRemoteFactory.CANVAS_ASPECT)
                     ) {
                         RemoteCanvas(
                             elements = page.elements,
@@ -156,12 +156,9 @@ fun RemoteScreen(
         }
     }
 
-    TransmissionFeedback(
-        message = state.feedback?.hex,
-        success = state.feedback?.success ?: true,
-        errorMessage = state.feedback?.message,
-        trigger = state.feedbackCounter
-    )
+    // Se recoge aquí, no en el estado principal: así una pulsación no
+    // recompone el lienzo completo del control.
+    RemoteTransmissionFeedback(viewModel)
 
     // ---------- Menú contextual (pulsación prolongada) ----------
     val target = contextTarget
@@ -410,15 +407,19 @@ private fun PageIndicator(
     }
 }
 
-/** Respuesta visual discreta; aclara que el envío no confirma el equipo. */
+/**
+ * Respuesta visual discreta.
+ *
+ * Composable independiente que solo depende de los flujos de confirmación, por
+ * lo que su recomposición nunca alcanza al lienzo de botones.
+ */
 @Composable
-private fun TransmissionFeedback(
-    message: String?,
-    success: Boolean,
-    errorMessage: String?,
-    trigger: Int
-) {
+private fun RemoteTransmissionFeedback(viewModel: RemoteViewModel) {
     val colors = LocalDilColors.current
+    val feedback by viewModel.feedback.collectAsStateWithLifecycle()
+    val trigger by viewModel.feedbackVersion.collectAsStateWithLifecycle()
+    val success = feedback?.success ?: true
+    val errorMessage = feedback?.message
     var visible by remember { mutableStateOf(false) }
 
     LaunchedEffect(trigger) {

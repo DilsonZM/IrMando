@@ -94,8 +94,33 @@ fun IrCodeEditor(
         )
     }
 
-    fun applyFullHex(text: String) {
-        val parsed = NecCode.parseFrame(text, header).getOrNull()
+    /**
+     * Acepta cualquier formato pegado:
+     *  - Trama NEC: 807F12ED · 0x807F12ED · 80 7F 12 ED · 12 · decimal.
+     *  - Captura RAW: "8892 4446 572 1638 572 ..." (microsegundos).
+     * Si el texto parece RAW se cambia el protocolo y se guarda tal cual.
+     */
+    fun applyCode(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) {
+            message = null
+            return
+        }
+        if (looksLikeRaw(trimmed)) {
+            message = "Interpretado como datos RAW"
+            onCommandChange(
+                command.copy(
+                    protocol = IrProtocol.RAW,
+                    rawPattern = normalizeRaw(trimmed)
+                )
+            )
+            return
+        }
+        // Al escribir una trama NEC se abandona el modo RAW.
+        if (command.protocol == IrProtocol.RAW && !looksLikeRaw(trimmed)) {
+            onCommandChange(command.copy(protocol = IrProtocol.NEC))
+        }
+        val parsed = NecCode.parseFrame(trimmed, header).getOrNull()
         if (parsed == null) {
             message = "Código no válido"
             return
@@ -121,28 +146,76 @@ fun IrCodeEditor(
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
+
+        val isRaw = command.protocol == IrProtocol.RAW
+
+        // Selector de tipo de señal, siempre visible antes de nada.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SegmentButton(
+                label = "NEC (32 bits)",
+                selected = !isRaw,
+                modifier = Modifier.weight(1f)
+            ) {
+                onCommandChange(command.copy(protocol = IrProtocol.NEC))
+                message = null
+            }
+            SegmentButton(
+                label = "RAW (microsegundos)",
+                selected = isRaw,
+                modifier = Modifier.weight(1f)
+            ) {
+                onCommandChange(command.copy(protocol = IrProtocol.RAW))
+                message = "Pega o escribe la lista de tiempos"
+            }
+        }
+        Text(
+            if (isRaw) {
+                "Se envía la lista de tiempos tal cual llegó del mando original."
+            } else {
+                "Se calcula la señal a partir del código hexadecimal."
+            },
+            color = colors.textSecondary,
+            fontSize = 9.sp,
+            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+        )
 
         OutlinedTextField(
-            value = command.hex,
-            onValueChange = { applyFullHex(it) },
-            singleLine = true,
+            value = if (isRaw) command.rawPattern else command.hex,
+            onValueChange = { applyCode(it) },
+            singleLine = !isRaw,
+            maxLines = if (isRaw) 4 else 1,
             textStyle = androidx.compose.ui.text.TextStyle(
-                fontSize = 22.sp,
+                fontSize = if (isRaw) 12.sp else 22.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
-                letterSpacing = 2.sp
+                letterSpacing = if (isRaw) 0.sp else 2.sp
             ),
-            label = { Text("Hexadecimal (32 bits)", fontSize = 10.sp) },
-            placeholder = { Text("807F12ED", fontSize = 16.sp) },
+            label = {
+                Text(
+                    if (isRaw) "Datos RAW (microsegundos)" else "Hexadecimal (32 bits)",
+                    fontSize = 10.sp
+                )
+            },
+            placeholder = {
+                Text("807F12ED  ó  pega  8892 4446 572 …", fontSize = 13.sp)
+            },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
             modifier = Modifier.fillMaxWidth()
+        )
+        Text(
+            "Pega directamente un código NEC o una captura RAW completa.",
+            color = colors.textSecondary,
+            fontSize = 9.sp,
+            modifier = Modifier.padding(top = 3.dp)
         )
 
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MiniAction("Copiar") {
-                clipboard.setText(AnnotatedString(command.hex))
+                clipboard.setText(
+                    AnnotatedString(if (isRaw) command.rawPattern else command.hex)
+                )
                 message = "Código copiado"
             }
             MiniAction("Pegar") {
@@ -150,17 +223,15 @@ fun IrCodeEditor(
                 if (text.isNullOrBlank()) {
                     message = "Portapapeles vacío"
                 } else {
-                    applyFullHex(text)
+                    applyCode(text)
                 }
             }
             MiniAction("Probar señal", accent = true) {
                 val spec = command.copy(
-                    protocol = IrProtocol.NEC,
-                    hex = command.hex,
                     frequency = frequencyText.toIntOrNull() ?: command.frequency
                 )
                 if (spec.toSignal() == null) {
-                    message = "El código no es válido"
+                    message = "La señal no es válida"
                 } else {
                     onTestSignal(spec)
                     message = "Señal enviada"
@@ -180,7 +251,8 @@ fun IrCodeEditor(
             fontSize = 9.sp
         )
 
-        // ---------- Campos sincronizados ----------
+        // ---------- Campos sincronizados (solo NEC) ----------
+        if (!isRaw) {
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SmallField("Cabecera", headerText, Modifier.weight(1f)) { text ->
@@ -229,6 +301,7 @@ fun IrCodeEditor(
             fontSize = 9.sp,
             modifier = Modifier.padding(top = 4.dp)
         )
+        }
 
         // ---------- Repeticiones ----------
         Spacer(Modifier.height(8.dp))
@@ -242,39 +315,6 @@ fun IrCodeEditor(
             valueRange = 1f..10f,
             steps = 8
         )
-
-        // ---------- RAW ----------
-        Spacer(Modifier.height(6.dp))
-        ToggleChip(
-            if (command.protocol == IrProtocol.RAW) "Usando datos RAW" else "Usar datos RAW",
-            command.protocol == IrProtocol.RAW,
-            Modifier.fillMaxWidth()
-        ) {
-            onCommandChange(
-                if (command.protocol == IrProtocol.RAW) {
-                    command.copy(protocol = IrProtocol.NEC)
-                } else {
-                    command.copy(protocol = IrProtocol.RAW)
-                }
-            )
-        }
-        if (command.protocol == IrProtocol.RAW) {
-            Spacer(Modifier.height(6.dp))
-            OutlinedTextField(
-                value = command.rawPattern,
-                onValueChange = { onCommandChange(command.copy(rawPattern = it)) },
-                label = { Text("Patrón RAW (microsegundos)", fontSize = 10.sp) },
-                maxLines = 4,
-                modifier = Modifier.fillMaxWidth()
-            )
-            val rawValid = RawEncoder.parse(command.rawPattern).isSuccess
-            Text(
-                if (rawValid) "Patrón válido" else "Patrón no válido",
-                color = if (rawValid) colors.accent else colors.power,
-                fontSize = 9.sp,
-                modifier = Modifier.padding(top = 3.dp)
-            )
-        }
 
         // ---------- Estado ----------
         Spacer(Modifier.height(10.dp))
@@ -319,6 +359,34 @@ private fun SmallField(
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         modifier = modifier
     )
+}
+
+/** Selector de dos opciones con estado claro (NEC / RAW). */
+@Composable
+private fun SegmentButton(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val colors = LocalDilColors.current
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) colors.accent.copy(alpha = 0.18f) else colors.button)
+            .border(1.5.dp, if (selected) colors.accent else colors.border, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label,
+            color = if (selected) colors.accent else colors.textSecondary,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1
+        )
+    }
 }
 
 @Composable
@@ -369,3 +437,27 @@ internal fun ToggleChip(
 
 /** Convierte el comando a señal, respetando el protocolo elegido. */
 internal fun CommandSpec.previewSignal(): IrSignal? = toSignal()
+
+/**
+ * Detecta si un texto pegado es una captura RAW.
+ *
+ * Criterio: al menos 8 valores numéricos y la mayoría en el rango típico de
+ * microsegundos NEC (300–12000). Así "80 7F 12 ED" sigue siendo NEC y
+ * "8892 4446 572 1638 …" se reconoce como RAW.
+ */
+internal fun looksLikeRaw(text: String): Boolean {
+    val tokens = text.trim()
+        .split(' ', ',', ';', '\n', '\t', '|')
+        .filter { it.isNotBlank() }
+    if (tokens.size < 8) return false
+    val values = tokens.mapNotNull { it.trim().toIntOrNull() }
+    if (values.size != tokens.size) return false
+    val plausible = values.count { it in 50..20_000 }
+    return plausible >= tokens.size * 0.9 && plausible >= 8
+}
+
+/** Normaliza una captura RAW a la representación canónica separada por espacios. */
+internal fun normalizeRaw(text: String): String = text.trim()
+    .split(' ', ',', ';', '\n', '\t', '|')
+    .filter { it.isNotBlank() }
+    .joinToString(" ") { it.trim() }

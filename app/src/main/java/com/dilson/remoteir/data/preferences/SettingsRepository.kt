@@ -24,7 +24,7 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val hapticsEnabled: Boolean = true,
     val hapticStrength: Int = 40,
-    val gridEnabled: Boolean = true,
+    val gridEnabled: Boolean = false,
     val gridSizeDp: Int = 8,
     val snapToGrid: Boolean = true,
     val keepScreenOn: Boolean = false,
@@ -39,7 +39,9 @@ data class AppSettings(
     val favoriteIcons: Set<String> = emptySet(),
     val recentIcons: List<String> = emptyList(),
     val refreshRateMode: RefreshRateMode = RefreshRateMode.AUTO,
-    val performanceMonitor: Boolean = false
+    val performanceMonitor: Boolean = false,
+    /** Versión del diseño por defecto ya aplicada al perfil del propietario. */
+    val designVersion: Int = 0
 )
 
 class SettingsRepository(private val context: Context) {
@@ -64,6 +66,7 @@ class SettingsRepository(private val context: Context) {
         val RECENT_ICONS = stringPreferencesKey("recent_icons")
         val REFRESH_MODE = stringPreferencesKey("refresh_rate_mode")
         val PERF_MONITOR = booleanPreferencesKey("performance_monitor")
+        val DESIGN_VERSION = intPreferencesKey("design_version")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -91,7 +94,8 @@ class SettingsRepository(private val context: Context) {
                 ?.filter { it.isNotBlank() }
                 .orEmpty(),
             refreshRateMode = RefreshRateMode.fromId(prefs[Keys.REFRESH_MODE]),
-            performanceMonitor = prefs[Keys.PERF_MONITOR] ?: false
+            performanceMonitor = prefs[Keys.PERF_MONITOR] ?: false,
+            designVersion = prefs[Keys.DESIGN_VERSION] ?: 0
         )
     }
 
@@ -109,6 +113,8 @@ class SettingsRepository(private val context: Context) {
     suspend fun setRefreshRateMode(mode: RefreshRateMode) = edit { it[Keys.REFRESH_MODE] = mode.id }
 
     suspend fun setPerformanceMonitor(enabled: Boolean) = edit { it[Keys.PERF_MONITOR] = enabled }
+
+    suspend fun setDesignVersion(version: Int) = edit { it[Keys.DESIGN_VERSION] = version }
 
     suspend fun setThemeColors(
         accent: Long,
