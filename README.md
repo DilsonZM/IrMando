@@ -371,6 +371,10 @@ su comando. Si no hay ninguno asignado, la acción no hace nada.
 ### Detalles técnicos
 
 - `MediaNotificationService` (foreground service, tipo `mediaPlayback`).
+- Canal `remote_controls_v2` con `IMPORTANCE_DEFAULT`: el canal anterior usaba
+  `IMPORTANCE_LOW` y este ROM (RedMagic/Nubia) lo archivaba en «Administrar», de
+  modo que los controles no se veían. La importancia de un canal no se puede
+  cambiar tras crearlo, por eso se crea uno nuevo y se borra el antiguo.
 - `MediaSessionCompat` + `MediaStyle` con 3 acciones en vista compacta.
 - `startForegroundService` al abrir, retirada al desactivar el ajuste.
 - Permiso `POST_NOTIFICATIONS` solicitado una vez en Android 13+.

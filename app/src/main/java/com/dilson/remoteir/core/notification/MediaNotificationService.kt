@@ -110,15 +110,24 @@ class MediaNotificationService : Service() {
     private fun createChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NotificationManager::class.java) ?: return
+
+        // La importancia de un canal no se puede cambiar después de crearlo.
+        // El canal anterior usaba IMPORTANCE_LOW y este ROM lo archivaba en el
+        // apartado de notificaciones silenciosas ("Administrar"), por lo que
+        // los controles no se veían. Se crea un canal nuevo con importancia
+        // normal y se elimina el antiguo.
         val channel = NotificationChannel(
             CHANNEL_ID,
             "Control del mando",
-            NotificationManager.IMPORTANCE_LOW
+            NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
             description = "Controles rápidos de reproducción por infrarrojos"
-            setShowBadge(false)
+            setShowBadge(true)
+            enableVibration(false)
+            setSound(null, null)
         }
         manager.createNotificationChannel(channel)
+        runCatching { manager.deleteNotificationChannel(LEGACY_CHANNEL_ID) }
     }
 
     private fun buildNotification(): Notification {
@@ -152,6 +161,8 @@ class MediaNotificationService : Service() {
             .setContentIntent(contentIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .addAction(R.drawable.ic_skip_previous, "Pista anterior", action(ACTION_PREVIOUS, 1))
             .addAction(R.drawable.ic_play_pause, "Play / Pausa", action(ACTION_PLAY_PAUSE, 2))
@@ -191,7 +202,10 @@ class MediaNotificationService : Service() {
     }
 
     companion object {
-        const val CHANNEL_ID = "remote_controls"
+        const val CHANNEL_ID = "remote_controls_v2"
+
+        /** Canal antiguo de importancia baja; se elimina al arrancar. */
+        private const val LEGACY_CHANNEL_ID = "remote_controls"
         const val NOTIFICATION_ID = 7301
 
         const val ACTION_PLAY_PAUSE = "com.dilson.remoteir.PLAY_PAUSE"
