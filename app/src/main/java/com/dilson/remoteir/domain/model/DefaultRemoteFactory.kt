@@ -107,8 +107,17 @@ object DefaultRemoteFactory {
         role: String,
         label: String,
         icon: String,
-        command: CommandSpec
-    ) = RemoteCell(role = role, label = label, icon = icon, command = command)
+        command: CommandSpec,
+        functionName: String = "",
+        mediaRole: MediaRole = MediaRole.NONE
+    ) = RemoteCell(
+        role = role,
+        label = label,
+        icon = icon,
+        functionName = functionName.ifBlank { label },
+        mediaRole = mediaRole,
+        command = command
+    )
 
     private fun button(
         label: String,
@@ -212,7 +221,8 @@ object DefaultRemoteFactory {
         x: Float,
         y: Float,
         size: Float,
-        style: ButtonStyle
+        style: ButtonStyle,
+        functionName: String = ""
     ) = RemoteElement(
         type = ElementType.BUTTON,
         label = label,
@@ -223,7 +233,7 @@ object DefaultRemoteFactory {
         // el lienzo es 0,62 veces más alto que ancho (alto = ancho / 0,62).
         height = size * CANVAS_ASPECT,
         style = style,
-        cells = listOf(cell(CellRole.OK, label, icon, command))
+        cells = listOf(cell(CellRole.OK, label, icon, command, functionName))
     )
 
     private fun rounded(
@@ -234,7 +244,8 @@ object DefaultRemoteFactory {
         y: Float,
         width: Float,
         height: Float,
-        style: ButtonStyle
+        style: ButtonStyle,
+        functionName: String = ""
     ) = RemoteElement(
         type = ElementType.BUTTON,
         label = label,
@@ -243,7 +254,7 @@ object DefaultRemoteFactory {
         width = width,
         height = height,
         style = style,
-        cells = listOf(cell(CellRole.OK, label, icon, command))
+        cells = listOf(cell(CellRole.OK, label, icon, command, functionName))
     )
 
     fun create(): RemoteProfile {
@@ -262,7 +273,8 @@ object DefaultRemoteFactory {
                             sourceId = "ddfc0d8e",
                             notes = "El export usa 807F28D7; el documento indica 807F807F."
                         ),
-                        x = 0.05f, y = 0.012f, size = 0.165f, style = powerStyle
+                        x = 0.05f, y = 0.012f, size = 0.165f, style = powerStyle,
+                        functionName = "Encendido / Apagado"
                     )
                 )
                 add(
@@ -273,7 +285,8 @@ object DefaultRemoteFactory {
                             SoundstreamCodes.MODE, CONFIRMED, sourceId = "23612a54"
                         ),
                         x = 0.262f, y = 0.028f, width = 0.476f, height = 0.083f,
-                        style = sourceStyle
+                        style = sourceStyle,
+                        functionName = "Fuente / Mode"
                     )
                 )
                 add(
@@ -283,7 +296,8 @@ object DefaultRemoteFactory {
                         command = nec(
                             SoundstreamCodes.MUTE, CONFIRMED, sourceId = "18bde737"
                         ),
-                        x = 0.785f, y = 0.012f, size = 0.165f, style = muteStyle
+                        x = 0.785f, y = 0.012f, size = 0.165f, style = muteStyle,
+                        functionName = "Silencio (Mute)"
                     )
                 )
 
@@ -295,7 +309,8 @@ object DefaultRemoteFactory {
                         command = nec(
                             SoundstreamCodes.HOME, PENDING, sourceId = "32c282ca"
                         ),
-                        x = 0.115f, y = 0.128f, size = 0.145f, style = navStyle
+                        x = 0.115f, y = 0.128f, size = 0.145f, style = navStyle,
+                        functionName = "Home / Inicio"
                     )
                 )
                 add(
@@ -303,7 +318,8 @@ object DefaultRemoteFactory {
                         label = "Lista",
                         icon = "list",
                         command = nec("", UNTESTED, notes = "Lista de archivos pendiente"),
-                        x = 0.428f, y = 0.128f, size = 0.145f, style = navStyle
+                        x = 0.428f, y = 0.128f, size = 0.145f, style = navStyle,
+                        functionName = "Lista de archivos"
                     )
                 )
                 add(
@@ -314,7 +330,8 @@ object DefaultRemoteFactory {
                             SoundstreamCodes.BACK_LEFT, PENDING, sourceId = "a90c3045",
                             notes = "Candidato por icono chevron-left del export."
                         ),
-                        x = 0.741f, y = 0.128f, size = 0.145f, style = navStyle
+                        x = 0.741f, y = 0.128f, size = 0.145f, style = navStyle,
+                        functionName = "Atrás"
                     )
                 )
 
@@ -328,7 +345,8 @@ object DefaultRemoteFactory {
                         cells = listOf(
                             cell(
                                 CellRole.PLUS, "VOL +", "add",
-                                nec(SoundstreamCodes.VOL_UP, CONFIRMED, sourceId = "e02c077b")
+                                nec(SoundstreamCodes.VOL_UP, CONFIRMED, sourceId = "e02c077b"),
+                                functionName = "Volumen +"
                             ),
                             cell(CellRole.LABEL, "VOL", "", CommandSpec()),
                             cell(
@@ -336,7 +354,8 @@ object DefaultRemoteFactory {
                                 nec(
                                     SoundstreamCodes.VOL_DOWN, PENDING, sourceId = "b314187e",
                                     notes = "El documento describe Vol- como captura RAW."
-                                )
+                                ),
+                                functionName = "Volumen -"
                             )
                         )
                     )
@@ -393,7 +412,9 @@ object DefaultRemoteFactory {
                                 nec(
                                     SoundstreamCodes.NEXT, PENDING, sourceId = "2c122cbb",
                                     notes = "Icono angle-double-right del export."
-                                )
+                                ),
+                                functionName = "Pista siguiente",
+                                mediaRole = MediaRole.NEXT
                             ),
                             cell(CellRole.LABEL, "PISTA", "", CommandSpec()),
                             cell(
@@ -401,7 +422,9 @@ object DefaultRemoteFactory {
                                 nec(
                                     SoundstreamCodes.PREVIOUS, PENDING, sourceId = "c6f40584",
                                     notes = "Icono angle-double-left del export."
-                                )
+                                ),
+                                functionName = "Pista anterior",
+                                mediaRole = MediaRole.PREVIOUS
                             )
                         )
                     )
@@ -417,30 +440,37 @@ object DefaultRemoteFactory {
                         cells = listOf(
                             cell(
                                 CellRole.SHUFFLE, "", "shuffle",
-                                nec(SoundstreamCodes.RANDOM, CONFIRMED, sourceId = "44007c5c")
+                                nec(SoundstreamCodes.RANDOM, CONFIRMED, sourceId = "44007c5c"),
+                                functionName = "Aleatorio"
                             ),
                             cell(
                                 CellRole.REWIND, "", "fast_rewind",
-                                nec(SoundstreamCodes.REWIND, CONFIRMED, sourceId = "")
+                                nec(SoundstreamCodes.REWIND, CONFIRMED, sourceId = ""),
+                                functionName = "Retroceso rápido"
                             ),
                             cell(
                                 CellRole.PLAY, "", "play_arrow",
-                                nec(SoundstreamCodes.PLAY_PAUSE, CONFIRMED, sourceId = "894864df")
+                                nec(SoundstreamCodes.PLAY_PAUSE, CONFIRMED, sourceId = "894864df"),
+                                functionName = "Play / Pausa",
+                                mediaRole = MediaRole.PLAY_PAUSE
                             ),
                             cell(
                                 CellRole.FORWARD, "", "fast_forward",
-                                nec(SoundstreamCodes.FORWARD, CONFIRMED, sourceId = "")
+                                nec(SoundstreamCodes.FORWARD, CONFIRMED, sourceId = ""),
+                                functionName = "Avance rápido"
                             ),
                             cell(
                                 CellRole.REPEAT, "", "repeat",
-                                nec(SoundstreamCodes.REPEAT_AB, CONFIRMED, sourceId = "e4c13c9e")
+                                nec(SoundstreamCodes.REPEAT_AB, CONFIRMED, sourceId = "e4c13c9e"),
+                                functionName = "Repetir A-B"
                             ),
                             cell(
                                 CellRole.STOP, "", "stop",
                                 nec(
                                     SoundstreamCodes.STOP_CANDIDATE, PENDING, sourceId = "485b38ad",
                                     notes = "El documento indica que Stop es captura RAW."
-                                )
+                                ),
+                                functionName = "Detener"
                             )
                         )
                     )

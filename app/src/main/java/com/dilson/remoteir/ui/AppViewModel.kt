@@ -58,6 +58,10 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
         container.settingsRepository.setRefreshRateMode(mode)
     }
 
+    fun setMediaNotification(enabled: Boolean) = viewModelScope.launch {
+        container.settingsRepository.setMediaNotification(enabled)
+    }
+
     fun setPerformanceMonitor(enabled: Boolean) = viewModelScope.launch {
         container.settingsRepository.setPerformanceMonitor(enabled)
     }

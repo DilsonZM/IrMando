@@ -47,8 +47,29 @@ object CellRole {
 }
 
 /**
+ * Función multimedia que la notificación de control puede ejecutar.
+ * Solo las celdas con un rol asignado aparecen en la notificación.
+ */
+@Serializable
+enum class MediaRole(val label: String) {
+    NONE("Ninguna"),
+    PLAY_PAUSE("Play / Pausa"),
+    PREVIOUS("Pista anterior"),
+    NEXT("Pista siguiente");
+
+    companion object {
+        fun fromName(value: String?): MediaRole =
+            entries.firstOrNull { it.name == value } ?: NONE
+    }
+}
+
+/**
  * Celda interactiva de un componente. Cada celda tiene su propio comando,
  * icono y estado de verificación.
+ *
+ * [functionName] es la **descripción de la función** («Play/Pausa», «Pista
+ * siguiente»…): no se dibuja en el botón, pero identifica para qué sirve al
+ * exportar y permite enlazar la celda con la notificación de control.
  */
 @Serializable
 data class RemoteCell(
@@ -56,9 +77,15 @@ data class RemoteCell(
     val role: String = CellRole.OK,
     val label: String = "",
     val icon: String = "",
+    val functionName: String = "",
+    val mediaRole: MediaRole = MediaRole.NONE,
     val command: CommandSpec = CommandSpec(),
     val styleOverride: ButtonStyle? = null
-)
+) {
+    /** Texto que identifica la función: descripción explícita o etiqueta. */
+    val functionDescription: String
+        get() = functionName.ifBlank { label }.ifBlank { role }
+}
 
 /**
  * Elemento del lienzo. Las posiciones y dimensiones son fracciones (0..1) del

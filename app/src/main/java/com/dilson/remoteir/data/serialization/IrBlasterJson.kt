@@ -72,6 +72,11 @@ data class IrBlasterProtocolParams(
 /**
  * Conversión entre el formato de IR Blaster y el modelo de dominio.
  */
+/** Descripción de función lista para exportar (vacía si no aporta nada). */
+private fun com.dilson.remoteir.domain.model.RemoteCell.functionDescriptionIfAny(): String? =
+    functionName.trim()
+        .takeIf { it.isNotBlank() && it != label && it != role && it.length <= 48 }
+
 object IrBlasterMapper {
 
     /**
@@ -208,6 +213,18 @@ object IrBlasterMapper {
         return image ?: ""
     }
 
+    /**
+     * Descripción de la función enviada en `image`.
+     * Se aceptan textos de hasta 48 caracteres; los iconos se distinguen
+     * porque no contienen espacios ni barras.
+     */
+    private fun descriptionOf(button: IrBlasterButton): String {
+        val image = button.image?.trim().orEmpty()
+        if (image.isEmpty()) return ""
+        if (image.contains('/') || image.length > 48) return ""
+        return image
+    }
+
     /** Convierte un control de IR Blaster en un perfil de la aplicación. */
     fun toProfile(remote: IrBlasterRemote): RemoteProfile {
         val columns = 4
@@ -240,6 +257,7 @@ object IrBlasterMapper {
                                 role = CellRole.OK,
                                 label = labelOf(button),
                                 icon = materialIconFor(button.iconCodePoint, button.iconFontFamily),
+                                functionName = descriptionOf(button),
                                 command = commandOf(button)
                             )
                         )
@@ -285,7 +303,10 @@ object IrBlasterMapper {
                         } else {
                             "lsb"
                         },
-                        image = cell.label.ifBlank { element.label },
+                        // El campo `image` transporta la descripción de la
+                        // función: así al reimportar se sabe qué es el botón.
+                        image = cell.functionDescriptionIfAny()
+                            ?: cell.label.ifBlank { element.label },
                         isImage = false,
                         iconColor = element.style.iconColor,
                         buttonColor = element.style.backgroundColor

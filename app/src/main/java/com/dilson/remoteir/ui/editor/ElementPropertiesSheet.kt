@@ -178,18 +178,48 @@ fun ElementPropertiesSheet(
                 .padding(horizontal = 18.dp)
                 .padding(top = 10.dp, bottom = 16.dp)
         ) {
-            FieldLabel("Nombre del botón")
+            // Texto que se dibuja en el botón.
+            FieldLabel("Texto en el botón")
             OutlinedTextField(
                 value = cell?.label ?: element.label,
                 onValueChange = { value ->
-                    updateCell { it.copy(label = value) }
-                    onChange(element.copy(label = value))
+                    // Un único onChange: actualizar celdas y luego reenviar el
+                    // `element` original borraba lo escrito (datos obsoletos).
+                    onChange(
+                        element.copy(
+                            label = value,
+                            cells = element.cells.map {
+                                if (it.id == cell?.id) it.copy(label = value) else it
+                            }
+                        )
+                    )
                 },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
+
+            // Descripción de la función: no se dibuja, sirve para saber qué es
+            // el botón al exportar y para enlazarlo con la notificación.
+            FieldLabel("Descripción de la función")
+            OutlinedTextField(
+                value = cell?.functionName.orEmpty(),
+                onValueChange = { value ->
+                    updateCell { it.copy(functionName = value) }
+                },
+                singleLine = true,
+                placeholder = { Text("Ej.: Play / Pausa", fontSize = 12.sp) },
+                supportingText = {
+                    Text(
+                        "No se muestra en el control. Sirve para identificar el botón al exportar.",
+                        fontSize = 9.sp
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(Modifier.height(10.dp))
 
             FieldLabel("Icono")
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -366,6 +396,37 @@ fun ElementPropertiesSheet(
                     SwitchLine("Bloqueado", element.locked) {
                         onChange(element.copy(locked = it))
                     }
+
+                    FieldLabel("Acción en la notificación")
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        com.dilson.remoteir.domain.model.MediaRole.entries.forEach { role ->
+                            val active = cell?.mediaRole == role
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(if (active) colors.accent.copy(alpha = 0.18f) else colors.button)
+                                    .border(1.dp, if (active) colors.accent else colors.border, RoundedCornerShape(9.dp))
+                                    .clickable { updateCell { it.copy(mediaRole = role) } }
+                                    .padding(horizontal = 9.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    role.label,
+                                    color = if (active) colors.accent else colors.textSecondary,
+                                    fontSize = 9.sp
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        "Los botones con acción aparecen en la notificación de control.",
+                        color = colors.textSecondary,
+                        fontSize = 9.sp
+                    )
 
                     FieldLabel("Estado de verificación")
                     Row(

@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -23,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -86,6 +90,9 @@ private enum class LabFilter(val label: String) {
     ODD("Impares")
 }
 
+/** Separación entre comandos de un lote, para que el equipo responda. */
+private const val BATCH_GAP_MS = 700L
+
 /** Bytes descartados históricamente por el propietario. */
 private val HISTORICAL_DISCARDED = setOf(
     0x62, 0x72, 0xC2, 0xD2, 0xF2, 0x32, 0x38, 0x30, 0x90, 0xB0
@@ -112,6 +119,16 @@ fun LaboratoryScreen(container: AppContainer, onClose: () -> Unit) {
     var showResultDialog by remember { mutableStateOf(false) }
     var lastFrame by remember { mutableStateOf<String?>(null) }
     var lastStatusMessage by remember { mutableStateOf<String?>(null) }
+
+    // ---- Modo lote: probar 10 comandos y marcar cuál funcionó ----
+    var batchOpen by remember { mutableStateOf(false) }
+    var batchStart by remember { mutableStateOf(0x00) }
+    var batchRunning by remember { mutableStateOf(false) }
+    var batchIndex by remember { mutableStateOf(0) }
+    var batchWorkingByte by remember { mutableStateOf<Int?>(null) }
+    var batchClaimedAny by remember { mutableStateOf(false) }
+    var batchNote by remember { mutableStateOf("") }
+    var batchOpenByte by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(Unit) {
         val profiles = container.remoteRepository.getAllProfiles()
@@ -184,6 +201,95 @@ fun LaboratoryScreen(container: AppContainer, onClose: () -> Unit) {
                 result.exceptionOrNull()?.message ?: "Error de transmisión"
             }
             showResultDialog = true
+        }
+    }
+
+    /**
+     * Prueba automáticamente un lote de 10 bytes consecutivos.
+     *
+     * La app solo puede confirmar que el teléfono aceptó el envío; si el radio
+     * reacciona lo decide el usuario. Por eso el lote se detiene, guarda el
+     * resultado y pide marcar cuál de los 10 hizo efecto.
+     */
+    fun runBatch(start: Int) {
+        if (batchRunning) return
+        val safeStart = start.coerceIn(0, 246)
+        batchStart = safeStart
+        batchIndex = 0
+        batchClaimedAny = false
+        batchWorkingByte = null
+        batchNote = ""
+        batchRunning = true
+
+        scope.launch {
+            for (offset in 0 until 10) {
+                val byte = (safeStart + offset).coerceAtMost(255)
+                batchIndex = offset
+                batchWorkingByte = byte
+                val frame = NecCode.buildFrame(header, byte)
+                container.irManager.transmit(
+                    IrSignal.Nec(frame, frequency, bitOrder)
+                )
+                // Pausa para que el equipo pueda responder entre comandos.
+                kotlinx.coroutines.delay(BATCH_GAP_MS)
+            }
+            batchWorkingByte = null
+            batchRunning = false
+        }
+    }
+
+    /** Guarda el byte elegido como el que funcionó en el lote. */
+    fun confirmBatchWinner(byte: Int, functionName: String) {
+        val p = profile ?: return
+        val frame = NecCode.buildFrame(header, byte)
+        scope.launch {
+            container.remoteRepository.saveTestResult(
+                profileId = p.id,
+                byteHex = NecCode.byteToHex(byte),
+                frameHex = NecCode.toHex(frame),
+                context = labContext.name,
+                status = VerificationState.CONFIRMED.name,
+                functionName = functionName,
+                notes = batchNote
+            )
+            // Los demás del lote quedan descartados: no produjeron reacción.
+            for (offset in 0 until 10) {
+                val other = (batchStart + offset).coerceAtMost(255)
+                if (other == byte) continue
+                container.remoteRepository.saveTestResult(
+                    profileId = p.id,
+                    byteHex = NecCode.byteToHex(other),
+                    frameHex = NecCode.toHex(NecCode.buildFrame(header, other)),
+                    context = labContext.name,
+                    status = VerificationState.DISCARDED.name,
+                    functionName = "",
+                    notes = "Lote ${NecCode.byteToHex(batchStart)}–${NecCode.byteToHex((batchStart + 9).coerceAtMost(255))}"
+                )
+            }
+            batchClaimedAny = true
+            setByte(byte)
+            lastStatusMessage = "Guardado ${NecCode.byteToHex(byte)} como $functionName"
+        }
+    }
+
+    /** Descarta todo el lote: ninguno de los 10 hizo nada. */
+    fun discardBatch() {
+        val p = profile ?: return
+        scope.launch {
+            for (offset in 0 until 10) {
+                val byte = (batchStart + offset).coerceAtMost(255)
+                container.remoteRepository.saveTestResult(
+                    profileId = p.id,
+                    byteHex = NecCode.byteToHex(byte),
+                    frameHex = NecCode.toHex(NecCode.buildFrame(header, byte)),
+                    context = labContext.name,
+                    status = VerificationState.DISCARDED.name,
+                    functionName = "",
+                    notes = batchNote
+                )
+            }
+            batchClaimedAny = true
+            lastStatusMessage = "Lote descartado completo"
         }
     }
 
@@ -443,6 +549,153 @@ fun LaboratoryScreen(container: AppContainer, onClose: () -> Unit) {
             LabAction("Registrar resultado / Guardar como botón", false, Modifier.fillMaxWidth()) {
                 showResultDialog = true
             }
+
+            // ---------------- Prueba por lotes ----------------
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "PRUEBA POR LOTES",
+                color = colors.textSecondary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(6.dp))
+            LabCard {
+                Text(
+                    "Envía 10 comandos seguidos (uno cada ${BATCH_GAP_MS} ms) y luego " +
+                        "marca cuál de ellos hizo reaccionar el radio.",
+                    color = colors.textSecondary,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp
+                )
+                Spacer(Modifier.height(8.dp))
+
+                val batchEnd = (batchStart + 9).coerceAtMost(255)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Lote actual: ${NecCode.byteToHex(batchStart)} – ${NecCode.byteToHex(batchEnd)}",
+                        color = colors.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (batchRunning) {
+                        Text(
+                            "Enviando ${batchIndex + 1}/10…",
+                            color = colors.accent,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LabAction("◀ Lote anterior", false, Modifier.weight(1f)) {
+                        if (!batchRunning) batchStart = (batchStart - 10).coerceAtLeast(0)
+                    }
+                    LabAction("Lote siguiente ▶", false, Modifier.weight(1f)) {
+                        if (!batchRunning) batchStart = (batchStart + 10).coerceAtMost(246)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                LabAction(
+                    if (batchRunning) "Enviando…" else "PROBAR 10 COMANDOS",
+                    true,
+                    Modifier.fillMaxWidth()
+                ) {
+                    if (!batchRunning) runBatch(batchStart)
+                }
+
+                if (batchClaimedAny) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Lote registrado. Puedes marcar otro byte o pasar al siguiente lote.",
+                        color = colors.accent,
+                        fontSize = 9.sp
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "¿Cuál funcionó? (toca el byte que hizo efecto)",
+                    color = colors.textSecondary,
+                    fontSize = 10.sp
+                )
+                Spacer(Modifier.height(4.dp))
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(5),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(96.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items((batchStart..batchEnd).toList()) { byte ->
+                        val verified = statusOf(byte) == VerificationState.CONFIRMED
+                        Box(
+                            Modifier
+                                .aspectRatio(1.5f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    when {
+                                        byte == batchWorkingByte -> colors.accent.copy(alpha = 0.35f)
+                                        verified -> Color(0xFF1B5E20)
+                                        else -> colors.button
+                                    }
+                                )
+                                .border(
+                                    1.dp,
+                                    if (verified) Color(0xFF4CAF50) else colors.border,
+                                    RoundedCornerShape(6.dp)
+                                )
+                                .clickable { batchOpenByte = byte },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                NecCode.byteToHex(byte),
+                                color = colors.textPrimary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+
+                if (batchOpenByte != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Byte ${NecCode.byteToHex(batchOpenByte!!)} → dile a la app qué función es",
+                        color = colors.textPrimary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    OutlinedTextField(
+                        value = batchNote,
+                        onValueChange = { batchNote = it },
+                        placeholder = { Text("Nombre de la función (ej.: Play / Pausa)", fontSize = 11.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LabAction("Guardar como confirmado", true, Modifier.weight(1f)) {
+                            confirmBatchWinner(batchOpenByte!!, batchNote)
+                            batchOpenByte = null
+                        }
+                        LabAction("Descartar lote", false, Modifier.weight(1f)) {
+                            discardBatch()
+                            batchOpenByte = null
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.height(6.dp))
+                    LabAction("Ninguno funcionó (descartar los 10)", false, Modifier.fillMaxWidth()) {
+                        discardBatch()
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+
             Spacer(Modifier.height(30.dp))
         }
     }
@@ -625,6 +878,15 @@ private fun ByteCell(
     }
 }
 
+/**
+ * Diálogo de resultado, en formato de hoja inferior desplazable.
+ *
+ * Antes era un AlertDialog con dos filas de botones: en pantallas de 1116 px
+ * los textos se cortaban y "Cancelar"/"Añadir al control" quedaban tapados.
+ * Ahora es un panel a pantalla completa con contenido desplazable y acciones
+ * siempre visibles.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ResultDialog(
     byte: Int,
@@ -638,25 +900,51 @@ private fun ResultDialog(
     var name by remember { mutableStateOf(initialFunction) }
     var notes by remember { mutableStateOf("") }
 
-    AlertDialog(
+    androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        title = {
-            Column {
-                Text("Resultado de la prueba", color = colors.textPrimary, fontSize = 16.sp)
-                Text(
-                    "Byte ${NecCode.byteToHex(byte)} · ${frame?.let(NecCode::toHex) ?: "—"}",
-                    color = colors.textSecondary,
-                    fontSize = 11.sp
-                )
+        containerColor = colors.surface
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .navigationBarsPadding()
+        ) {
+            // Cabecera
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Resultado de la prueba",
+                        color = colors.textPrimary,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        "Byte ${NecCode.byteToHex(byte)} · ${frame?.let(NecCode::toHex) ?: "—"}",
+                        color = colors.textSecondary,
+                        fontSize = 11.sp
+                    )
+                }
             }
-        },
-        text = {
-            Column {
+
+            HorizontalDivider(color = colors.border)
+
+            // Contenido desplazable
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 380.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Nombre de la función", fontSize = 10.sp) },
+                    placeholder = { Text("Ej.: Play / Pausa", fontSize = 12.sp) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -665,41 +953,80 @@ private fun ResultDialog(
                     value = notes,
                     onValueChange = { notes = it },
                     label = { Text("Notas", fontSize = 10.sp) },
-                    maxLines = 2,
+                    maxLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Solo marca Confirmado si el equipo reaccionó físicamente.",
+                    "Solo marca «Funcionó» si el equipo reaccionó físicamente.",
                     color = Color(0xFFFFC107),
-                    fontSize = 10.sp
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp
                 )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(VerificationState.CONFIRMED, name, notes) }) {
-                Text("Funcionó", color = colors.accent)
-            }
-        },
-        dismissButton = {
-            Column(horizontalAlignment = Alignment.End) {
-                Row {
-                    TextButton(onClick = { onSave(VerificationState.DISCARDED, name, notes) }) {
-                        Text("Sin respuesta", color = colors.textSecondary)
-                    }
-                    TextButton(onClick = { onSave(VerificationState.PENDING, name, notes) }) {
-                        Text("Pendiente", color = colors.textSecondary)
-                    }
+
+            HorizontalDivider(color = colors.border)
+
+            // Acciones: una por fila, siempre visibles y sin recortes.
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DialogAction(
+                        "Funcionó",
+                        primary = true,
+                        modifier = Modifier.weight(1f)
+                    ) { onSave(VerificationState.CONFIRMED, name, notes) }
+                    DialogAction(
+                        "Sin respuesta",
+                        modifier = Modifier.weight(1f)
+                    ) { onSave(VerificationState.DISCARDED, name, notes) }
                 }
-                Row {
-                    TextButton(onClick = onDismiss) {
-                        Text("Cancelar", color = colors.textSecondary)
-                    }
-                    TextButton(onClick = { onAddToControl(VerificationState.CONFIRMED, name, notes) }) {
-                        Text("Añadir al control", color = colors.accent)
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DialogAction(
+                        "Pendiente",
+                        modifier = Modifier.weight(1f)
+                    ) { onSave(VerificationState.PENDING, name, notes) }
+                    DialogAction(
+                        "Añadir al control",
+                        primary = true,
+                        modifier = Modifier.weight(1.4f)
+                    ) { onAddToControl(VerificationState.CONFIRMED, name, notes) }
                 }
+                DialogAction("Cancelar", modifier = Modifier.fillMaxWidth(), onClick = onDismiss)
+                Spacer(Modifier.height(4.dp))
             }
         }
-    )
+    }
+}
+
+/** Botón de acción del diálogo, a prueba de textos largos. */
+@Composable
+private fun DialogAction(
+    text: String,
+    primary: Boolean = false,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val colors = LocalDilColors.current
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (primary) colors.accent else colors.button)
+            .clickable(onClick = onClick)
+            .padding(vertical = 13.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text,
+            color = if (primary) Color(0xFF00201D) else colors.textPrimary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+    }
 }

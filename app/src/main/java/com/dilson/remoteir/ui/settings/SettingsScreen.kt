@@ -225,6 +225,24 @@ fun SettingsScreen(
                 }
             }
 
+            SectionTitle("Notificación de control")
+            SettingsCard {
+                SwitchRow(
+                    title = "Mostrar controles en la notificación",
+                    description = "Play/Pausa, pista anterior y siguiente desde fuera de la app",
+                    checked = settings.mediaNotification,
+                    onChange = appViewModel::setMediaNotification
+                )
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    "Requiere asignar la \"Acción en la notificación\" a cada botón " +
+                        "(Editor → botón → Opciones avanzadas).",
+                    color = colors.textSecondary,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp
+                )
+            }
+
             SectionTitle("Pantalla")
             SettingsCard {
                 SwitchRow(

@@ -41,7 +41,9 @@ data class AppSettings(
     val refreshRateMode: RefreshRateMode = RefreshRateMode.AUTO,
     val performanceMonitor: Boolean = false,
     /** Versión del diseño por defecto ya aplicada al perfil del propietario. */
-    val designVersion: Int = 0
+    val designVersion: Int = 0,
+    /** Notificación fija con los controles multimedia del mando. */
+    val mediaNotification: Boolean = true
 )
 
 class SettingsRepository(private val context: Context) {
@@ -67,6 +69,7 @@ class SettingsRepository(private val context: Context) {
         val REFRESH_MODE = stringPreferencesKey("refresh_rate_mode")
         val PERF_MONITOR = booleanPreferencesKey("performance_monitor")
         val DESIGN_VERSION = intPreferencesKey("design_version")
+        val MEDIA_NOTIFICATION = booleanPreferencesKey("media_notification")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -95,7 +98,8 @@ class SettingsRepository(private val context: Context) {
                 .orEmpty(),
             refreshRateMode = RefreshRateMode.fromId(prefs[Keys.REFRESH_MODE]),
             performanceMonitor = prefs[Keys.PERF_MONITOR] ?: false,
-            designVersion = prefs[Keys.DESIGN_VERSION] ?: 0
+            designVersion = prefs[Keys.DESIGN_VERSION] ?: 0,
+            mediaNotification = prefs[Keys.MEDIA_NOTIFICATION] ?: true
         )
     }
 
@@ -115,6 +119,8 @@ class SettingsRepository(private val context: Context) {
     suspend fun setPerformanceMonitor(enabled: Boolean) = edit { it[Keys.PERF_MONITOR] = enabled }
 
     suspend fun setDesignVersion(version: Int) = edit { it[Keys.DESIGN_VERSION] = version }
+
+    suspend fun setMediaNotification(enabled: Boolean) = edit { it[Keys.MEDIA_NOTIFICATION] = enabled }
 
     suspend fun setThemeColors(
         accent: Long,
